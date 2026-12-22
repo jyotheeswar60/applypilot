@@ -1,0 +1,13 @@
+[project]
+name = "ai-job-application-agent-backend"
+version = "1.0.0"
+description = "Autonomous AI Job Application Agent backend (FastAPI, SQLAlchemy, Celery, OpenAI)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]

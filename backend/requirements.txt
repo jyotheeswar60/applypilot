@@ -1,0 +1,28 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+pydantic==2.10.3
+pydantic-settings==2.6.1
+email-validator==2.2.0
+python-multipart==0.0.19
+bcrypt==4.2.1
+PyJWT==2.10.1
+cryptography==44.0.0
+openai==1.57.4
+httpx==0.28.1
+redis==5.2.1
+celery==5.4.0
+PyMuPDF==1.25.1
+python-docx==1.1.2
+reportlab==4.2.5
+beautifulsoup4==4.12.3
+feedparser==6.0.11
+python-dotenv==1.0.1
+# Optional Playwright support (install browsers with: playwright install chromium)
+# playwright==1.49.1
+
+# Testing
+pytest==8.3.4
+pytest-asyncio==0.25.0

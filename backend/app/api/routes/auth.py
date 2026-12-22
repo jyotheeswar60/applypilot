@@ -1,0 +1,181 @@
+"""Authentication routes: register, login, logout, me, and password reset."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.agents.candidate_profile import CandidateProfileAgent
+from app.api.deps import get_current_token_payload, get_current_user
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.security import (
+    create_access_token,
+    decrypt_field,
+    encrypt_field,
+    generate_reset_token,
+    hash_password,
+    hash_token,
+    verify_password,
+)
+from app.models.activity import ActivityLog
+from app.models.user import PasswordResetToken, RevokedToken, User, UserSettings
+from app.schemas.auth import (
+    AuthTokenResponse,
+    MessageResponse,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    UserLogin,
+    UserOut,
+    UserRegister,
+)
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+_profile_agent = CandidateProfileAgent()
+
+
+def _serialize_user(user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        phone=decrypt_field(user.phone),
+        is_active=user.is_active,
+        created_at=user.created_at,
+    )
+
+
+@router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
+def register(payload: UserRegister, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    normalized_email = payload.email.lower().strip()
+    existing = db.query(User).filter(User.email == normalized_email).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    user = User(
+        name=payload.name.strip(),
+        email=normalized_email,
+        password_hash=hash_password(payload.password),
+        phone=encrypt_field(payload.phone.strip()) if payload.phone else None,
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+
+    db.add(UserSettings(user_id=user.id))
+    db.add(
+        ActivityLog(
+            user_id=user.id,
+            action="user_registered",
+            details={"email_domain": normalized_email.split("@")[-1]},
+        )
+    )
+    db.commit()
+    db.refresh(user)
+
+    # Initialize empty candidate profile & default preferences
+    _profile_agent.get_or_create_profile(db, user)
+    _profile_agent.get_or_create_preferences(db, user.id)
+
+    token, _jti, expires_at = create_access_token(subject=user.id)
+    return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
+
+
+@router.post("/login", response_model=AuthTokenResponse)
+def login(payload: UserLogin, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    normalized_email = payload.email.lower().strip()
+    user = db.query(User).filter(User.email == normalized_email).first()
+    if user is None or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is inactive.",
+        )
+
+    token, _jti, expires_at = create_access_token(subject=user.id)
+    db.add(ActivityLog(user_id=user.id, action="user_logged_in", details={}))
+    db.commit()
+    return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
+
+
+@router.post("/logout", response_model=MessageResponse)
+def logout(
+    token_payload: dict = Depends(get_current_token_payload),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    jti = token_payload.get("jti")
+    exp_ts = token_payload.get("exp")
+    if jti and db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is None:
+        exp_dt = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if exp_ts else datetime.now(timezone.utc) + timedelta(hours=1)
+        db.add(RevokedToken(jti=jti, expires_at=exp_dt))
+    db.add(ActivityLog(user_id=current_user.id, action="user_logged_out", details={}))
+    db.commit()
+    return MessageResponse(message="Logged out successfully.")
+
+
+@router.get("/me", response_model=UserOut)
+def get_me(current_user: User = Depends(get_current_user)) -> UserOut:
+    return _serialize_user(current_user)
+
+
+@router.post("/password-reset/request", response_model=MessageResponse)
+def request_password_reset(payload: PasswordResetRequest, db: Session = Depends(get_db)) -> MessageResponse:
+    settings = get_settings()
+    user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
+    if user is None:
+        # Generic response prevents user enumeration
+        return MessageResponse(message="If that email exists, a password reset link has been issued.")
+
+    raw_token, token_digest = generate_reset_token()
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.reset_token_expire_minutes)
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_digest,
+            expires_at=expires_at,
+        )
+    )
+    db.commit()
+
+    return MessageResponse(
+        message="If that email exists, a password reset link has been issued.",
+        reset_token=raw_token if settings.app_env in {"development", "test"} and not settings.smtp_host else None,
+    )
+
+
+@router.post("/password-reset/confirm", response_model=MessageResponse)
+def confirm_password_reset(payload: PasswordResetConfirm, db: Session = Depends(get_db)) -> MessageResponse:
+    digest = hash_token(payload.token)
+    reset = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == digest, PasswordResetToken.used.is_(False))
+        .first()
+    )
+    if reset is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or already used reset token.")
+
+    exp = reset.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired.")
+
+    user = db.query(User).filter(User.id == reset.user_id).first()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    user.password_hash = hash_password(payload.new_password)
+    reset.used = True
+    db.add(ActivityLog(user_id=user.id, action="password_reset_completed", details={}))
+    db.commit()
+    return MessageResponse(message="Password updated successfully. You may now log in.")
