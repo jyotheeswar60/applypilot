@@ -72,3 +72,27 @@ class ConnectorConfigUpdate(BaseModel):
     boards: Optional[list[str]] = None
     companies: Optional[list[str]] = None
     feed_urls: Optional[list[str]] = None
+
+
+class PersonalEmailConfigOut(BaseModel):
+    configured: bool
+    source: str = "none"  # "user" | "env" | "none"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    from_email: str = ""
+    use_tls: bool = True
+    has_password: bool = False
+
+
+class PersonalEmailConfigUpdate(BaseModel):
+    smtp_host: str = Field(..., min_length=3, max_length=255)
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str = Field(..., min_length=3, max_length=255)
+    from_email: Optional[str] = Field(default=None, max_length=255)
+    password: Optional[str] = Field(default=None, max_length=500)
+    use_tls: bool = True
+
+
+class PersonalEmailTestRequest(BaseModel):
+    to_email: Optional[str] = Field(default=None, max_length=255)

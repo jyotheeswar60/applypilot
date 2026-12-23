@@ -2,13 +2,19 @@
 (() => {
   "use strict";
 
-  const isServedByFastApi =
-    window.location.protocol !== "file:" &&
-    (window.location.port === "8000" ||
-      (window.location.hostname !== "localhost" &&
-        window.location.hostname !== "127.0.0.1" &&
-        !window.location.hostname.endsWith("github.io")));
-  const API_HOST = isServedByFastApi ? window.location.origin : "http://localhost:8000";
+  const metaApiUrl = document.querySelector('meta[name="applypilot-api-url"]')?.content?.trim();
+  const isLocalHost =
+    window.location.protocol === "file:" ||
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+  const isServedByLocalFastApi = isLocalHost && window.location.port === "8000";
+  const API_HOST = isLocalHost
+    ? isServedByLocalFastApi
+      ? window.location.origin
+      : "http://localhost:8000"
+    : metaApiUrl
+    ? metaApiUrl.replace(/\/+$/, "")
+    : window.location.origin;
   const API_BASE = `${API_HOST}/api/v1`;
   const TOKEN_KEY = "applypilot_token";
 
@@ -23,7 +29,259 @@
     lastSearchReports: [],
     lastBatchResult: null,
     notifications: [],
+    previewMode: false,
   };
+
+  /* ---------------- Browser Preview Store (ONLY when backend API is unreachable on GitHub Pages) ---------------- */
+  const DEMO_KEY = "applypilot_preview_data";
+  function loadDemo() {
+    try {
+      const raw = localStorage.getItem(DEMO_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      user: { id: "preview-user", name: "Preview User", email: "demo@applypilot.online" },
+      profile: {
+        full_name: "Preview User",
+        email: "demo@applypilot.online",
+        phone: "+91 98765 43210",
+        current_city: "Bengaluru",
+        summary: "Software engineer exploring backend and full-stack roles in India.",
+        experience_level: "mid",
+        total_experience_years: 3,
+        notice_period: "30 days",
+        expected_salary_lpa: "18",
+        willing_to_relocate: true,
+        skills: { technical: ["Python", "SQL", "FastAPI", "JavaScript", "Git"], soft: ["Communication", "Problem Solving"] },
+      },
+      preferences: {
+        preferred_roles: ["Backend Engineer", "Python Developer"],
+        preferred_locations: ["Bengaluru", "Remote"],
+        salary_min: 12,
+        salary_max: 24,
+        employment_type: "full-time",
+        work_mode: "hybrid",
+        willing_to_relocate: true,
+      },
+      resumes: [],
+      matches: [
+        {
+          id: "m-1",
+          match_score: 88,
+          matching_skills: ["Python", "SQL", "FastAPI"],
+          missing_skills: ["Docker"],
+          explanation: "Strong match (88/100): sample preview role — connect api.applypilot.online for live matching.",
+          job: {
+            id: "j-1",
+            title: "Python Backend Engineer",
+            company: "Sample FinTech India",
+            location: "Bengaluru (Hybrid)",
+            source: "greenhouse",
+            work_mode: "hybrid",
+            salary: "14–22 LPA",
+            job_url: "https://boards.greenhouse.io/",
+            description: "Build scalable APIs using Python, FastAPI, SQL, and Docker.",
+          },
+        },
+        {
+          id: "m-2",
+          match_score: 76,
+          matching_skills: ["Python", "JavaScript", "Git"],
+          missing_skills: ["Kubernetes", "AWS"],
+          explanation: "Good match (76/100): sample preview role — connect api.applypilot.online for live matching.",
+          job: {
+            id: "j-2",
+            title: "Full-Stack Developer",
+            company: "Sample Cloud Corp",
+            location: "Remote India",
+            source: "remotive",
+            work_mode: "remote",
+            salary: "12–18 LPA",
+            job_url: "https://remotive.com/remote-jobs",
+            description: "Work on Python APIs and modern JS web dashboards.",
+          },
+        },
+      ],
+      applications: [],
+      notifications: [
+        {
+          id: "n-1",
+          message: "Preview Mode active: deploy the FastAPI backend on Render to enable real accounts, PDF parsing, emails & Razorpay checkout.",
+          read: false,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      settings: {
+        job_search_frequency_hours: 6,
+        minimum_match_score: 65,
+        email_notifications_enabled: true,
+        auto_prepare_applications: false,
+        require_approval_always: true,
+      },
+      connectors: [
+        { platform: "remotive", display_name: "Remotive (Public API)", category: "job_board", supports_discovery: true, supports_api_apply: false, credentials_configured: true, is_enabled: true, saved_config: {}, automation_policy: "Free official public remote jobs API.", setup_instructions: "Works out of the box when backend is connected.", status: "public_discovery_only" },
+        { platform: "arbeitnow", display_name: "Arbeitnow (Public API)", category: "job_board", supports_discovery: true, supports_api_apply: false, credentials_configured: true, is_enabled: true, saved_config: {}, automation_policy: "Free official public jobs API.", setup_instructions: "Works out of the box when backend is connected.", status: "public_discovery_only" },
+        { platform: "greenhouse", display_name: "Greenhouse ATS", category: "ats", supports_discovery: true, supports_api_apply: true, credentials_configured: false, is_enabled: true, saved_config: {}, automation_policy: "Official Greenhouse Job Board API.", setup_instructions: "Add board tokens & optional API key.", status: "requires_credentials" },
+        { platform: "lever", display_name: "Lever ATS", category: "ats", supports_discovery: true, supports_api_apply: true, credentials_configured: false, is_enabled: true, saved_config: {}, automation_policy: "Official Lever Postings API.", setup_instructions: "Add company slugs & optional API key.", status: "requires_credentials" },
+        { platform: "linkedin", display_name: "LinkedIn", category: "job_board", supports_discovery: false, supports_api_apply: false, credentials_configured: false, is_enabled: true, saved_config: {}, automation_policy: "Discovery links & manual import (no scraping).", setup_instructions: "Partner API required for automated access.", status: "manual_workflow" },
+        { platform: "naukri", display_name: "Naukri.com", category: "job_board", supports_discovery: false, supports_api_apply: false, credentials_configured: false, is_enabled: true, saved_config: {}, automation_policy: "Discovery links & manual import (no scraping).", setup_instructions: "Enterprise license required for API.", status: "manual_workflow" },
+      ],
+    };
+  }
+  function saveDemo(d) {
+    try { localStorage.setItem(DEMO_KEY, JSON.stringify(d)); } catch (_) {}
+  }
+  function showPreviewBanner() {
+    if (document.getElementById("preview-mode-banner")) return;
+    const bar = document.createElement("div");
+    bar.id = "preview-mode-banner";
+    bar.style.cssText = "background:#fffbeb;color:#92400e;border-bottom:1px solid #fde68a;padding:8px 16px;font-size:12px;text-align:center;";
+    bar.innerHTML = `<strong>Interactive Preview Mode (Browser Only)</strong> — Live backend at <code>${esc(API_HOST)}</code> is not deployed yet. Deploy the FastAPI backend on Render to enable real logins, PDF parsing, live emails &amp; Razorpay payments.`;
+    document.body.prepend(bar);
+  }
+  async function demoApi(path, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const body = options.body && typeof options.body === "string" ? JSON.parse(options.body) : {};
+    const d = loadDemo();
+
+    if (path === "/auth/login" || path === "/auth/register") {
+      d.user = {
+        id: "preview-user",
+        name: body.name || (body.email || "Preview User").split("@")[0],
+        email: body.email || "demo@applypilot.online",
+      };
+      d.profile.full_name = d.user.name;
+      d.profile.email = d.user.email;
+      saveDemo(d);
+      return { access_token: "preview-token", user: d.user };
+    }
+    if (path === "/auth/me") return d.user;
+    if (path === "/auth/logout") return { message: "Signed out of preview." };
+    if (path === "/resume/profile") {
+      if (method === "PUT") { Object.assign(d.profile, body); saveDemo(d); }
+      return d.profile;
+    }
+    if (path === "/resume/list") return d.resumes;
+    if (path === "/preferences") {
+      if (method === "PUT") { Object.assign(d.preferences, body); saveDemo(d); }
+      return d.preferences;
+    }
+    if (path.startsWith("/jobs/matches")) return d.matches;
+    if (path === "/jobs/skill-gaps?limit=8" || path.startsWith("/jobs/skill-gaps")) {
+      return {
+        total_jobs_analyzed: d.matches.length,
+        top_missing_skills: [
+          { skill: "Docker", count: 1, percentage: 50 },
+          { skill: "AWS", count: 1, percentage: 50 },
+          { skill: "Kubernetes", count: 1, percentage: 50 },
+        ],
+      };
+    }
+    if (path === "/jobs/search") {
+      return {
+        total_found: d.matches.length,
+        new_jobs_added: 0,
+        duplicates_skipped: d.matches.length,
+        matches_computed: d.matches.length,
+        source_reports: [
+          { source: "remotive", status: "manual_only", message: "Preview mode: connect api.applypilot.online to fetch live jobs.", discovery_url: "https://remotive.com/remote-jobs" },
+          { source: "linkedin", status: "manual_only", message: "Open discovery link and use Import Job Manually.", discovery_url: `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(body.query || "")}&location=${encodeURIComponent(body.location || "India")}` },
+          { source: "naukri", status: "manual_only", message: "Open discovery link to browse Naukri manually.", discovery_url: "https://www.naukri.com/" },
+        ],
+      };
+    }
+    if (path === "/jobs/import") {
+      const m = {
+        id: `m-${Date.now()}`,
+        match_score: 78,
+        matching_skills: ["Python", "SQL"],
+        missing_skills: ["Docker"],
+        explanation: "Preview match stored locally in your browser.",
+        job: { id: `j-${Date.now()}`, ...body },
+      };
+      d.matches.unshift(m);
+      saveDemo(d);
+      return m;
+    }
+    if (path === "/applications/prepare") {
+      const match = d.matches.find((m) => m.job.id === body.job_id) || d.matches[0];
+      const existing = d.applications.find((a) => a.job_id === match.job.id);
+      if (existing) return existing;
+      const appObj = {
+        id: `app-${Date.now()}`,
+        job_id: match.job.id,
+        status: "waiting_for_approval",
+        match_score: match.match_score,
+        job: match.job,
+        tailored_resume_data: { ...d.profile },
+        cover_letter_text: `Dear ${match.job.company} Hiring Team,\n\nI am excited to apply for the ${match.job.title} role.\n\nSincerely,\n${d.profile.full_name}`,
+        screening_answers: { items: [{ question: "What is your notice period?", answer: d.profile.notice_period, verified: true, needs_user_input: false }] },
+        current_content_hash: "previewhash0000000000",
+        documents: [],
+      };
+      d.applications.unshift(appObj);
+      saveDemo(d);
+      return appObj;
+    }
+    if (path === "/applications/prepare-batch") {
+      return { location: body.location || "All", total_matching_jobs: d.matches.length, prepared_count: d.matches.length, skipped_existing_count: 0, applications: d.applications };
+    }
+    if (path === "/applications/pending") return d.applications.filter((a) => a.status === "waiting_for_approval");
+    if (path.startsWith("/applications/tracking")) return d.applications;
+    if (path === "/applications/summary") {
+      const count = (s) => d.applications.filter((a) => a.status === s).length;
+      return {
+        total_applications: d.applications.length,
+        submitted_count: count("submitted"),
+        manual_action_count: count("manual_action_required"),
+        waiting_for_approval_count: count("waiting_for_approval"),
+        approved_count: count("approved"),
+        failed_count: 0,
+        interview_count: count("interview_invitation"),
+        offer_count: count("offer_received"),
+      };
+    }
+    if (path === "/applications/approve-batch") {
+      const ids = body.application_ids || [];
+      const results = [];
+      d.applications.forEach((a) => {
+        if (ids.includes(a.id)) {
+          a.status = "manual_action_required";
+          results.push({ application_id: a.id, job_title: a.job.title, company: a.job.company, location: a.job.location, source: a.job.source, status: a.status, manual_apply_url: a.job.job_url, message: "Ready for manual apply (preview mode)." });
+        }
+      });
+      saveDemo(d);
+      return { total_requested: results.length, submitted_count: 0, manual_action_count: results.length, failed_count: 0, skipped_count: 0, results };
+    }
+    if (path.endsWith("/approve")) {
+      const id = path.split("/")[2];
+      const a = d.applications.find((x) => x.id === id);
+      if (a) { a.status = "manual_action_required"; saveDemo(d); }
+      return { status: "manual_action_required", manual_apply_url: a?.job?.job_url, message: "Preview mode: open the original apply link (connect backend for API auto-submit)." };
+    }
+    if (path.endsWith("/reject")) {
+      const id = path.split("/")[2];
+      const a = d.applications.find((x) => x.id === id);
+      if (a) { a.status = "rejected"; saveDemo(d); }
+      return a || {};
+    }
+    if (path.endsWith("/send-email")) {
+      throw new Error("Real email sending requires the FastAPI backend deployed at api.applypilot.online.");
+    }
+    if (path === "/billing/subscription") return { plan: "starter", status: "active", provider: "free", razorpay_configured: false, dev_sandbox_allowed: false };
+    if (path === "/billing/create-order") {
+      return { mode: "not_configured", message: "Real Razorpay checkout requires deploying the FastAPI backend at api.applypilot.online with RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET." };
+    }
+    if (path === "/settings") {
+      if (method === "PUT") { Object.assign(d.settings, body); saveDemo(d); }
+      return d.settings;
+    }
+    if (path === "/settings/connectors") return d.connectors;
+    if (path === "/settings/email") return { configured: false, source: "none", smtp_host: "smtp.gmail.com", smtp_port: 587, use_tls: true, has_password: false };
+    if (path === "/notifications") return d.notifications;
+    if (path === "/notifications/read-all") { d.notifications.forEach((n) => (n.read = true)); saveDemo(d); return { marked_read: d.notifications.length }; }
+    return {};
+  }
 
   /* ---------------- Helpers ---------------- */
   const $ = (sel) => document.querySelector(sel);
@@ -42,6 +300,9 @@
   };
 
   async function api(path, options = {}) {
+    if (state.previewMode) {
+      return demoApi(path, options);
+    }
     const headers = new Headers(options.headers || {});
     if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
@@ -51,17 +312,56 @@
     try {
       res = await fetch(`${API_BASE}${path}`, { ...options, headers });
     } catch (_) {
+      // On GitHub Pages / static domain without live API deployed yet, degrade gracefully to Preview Mode
+      if (!isLocalHost) {
+        state.previewMode = true;
+        showPreviewBanner();
+        return demoApi(path, options);
+      }
       throw new Error(
         `Cannot reach ApplyPilot backend at ${API_HOST}. Start it with: uvicorn app.main:app --reload --port 8000`
       );
     }
+    if (res.status === 405 && !isLocalHost) {
+      state.previewMode = true;
+      showPreviewBanner();
+      return demoApi(path, options);
+    }
+    function friendlyError(status, detail) {
+      if (Array.isArray(detail) && detail.length > 0) {
+        const lines = detail.map((d) => {
+          const field = Array.isArray(d.loc) ? d.loc.filter((x) => x !== "body").join(" ") : "";
+          const msg = d.msg || "Invalid value";
+          return field ? `${field.charAt(0).toUpperCase() + field.slice(1)}: ${msg}` : msg;
+        });
+        return lines.join(" • ");
+      }
+      if (typeof detail === "string" && detail.trim() && detail.length < 240) {
+        return detail;
+      }
+      const map = {
+        400: "Please double-check the information you entered and try again.",
+        401: "Your email or password is incorrect, or your session expired. Please sign in again.",
+        403: "You don't have permission to perform this action.",
+        404: "We couldn't find that item or API endpoint. Please refresh the page and try again.",
+        405: `This page couldn't reach the live ApplyPilot backend server. Make sure your API is running and connected at ${API_HOST}.`,
+        409: "This action conflicts with the latest saved data. Please refresh and try again.",
+        413: "That file is too large. Please upload a PDF or DOCX smaller than 10 MB.",
+        429: "Too many requests right now. Please wait a moment and try again.",
+        500: "Something went wrong on our server. Please try again shortly.",
+        502: "The external service didn't respond properly. Please try again in a moment.",
+        503: "The service is temporarily unavailable. Please try again in a minute.",
+      };
+      return map[status] || `Something went wrong (error ${status}). Please try again.`;
+    }
+
     if (!res.ok) {
-      let msg = `Request failed (${res.status})`;
+      let detail = null;
       try {
         const data = await res.json();
-        msg = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data);
+        detail = data?.detail ?? null;
       } catch (_) {}
-      throw new Error(msg);
+      throw new Error(friendlyError(res.status, detail));
     }
     if (res.status === 204) return null;
     return res.json();
@@ -914,6 +1214,28 @@
                         <button id="approve-one-btn" class="btn btn-success">✓ Approve &amp; Submit</button>
                       </div>
                     </div>
+
+                    <div class="stack" style="border:1px solid #c7d2fe;background:#eef2ff;border-radius:10px;padding:14px;margin-top:4px;">
+                      <div>
+                        <strong style="font-size:13px;color:#312e81;">Send Personal Email Directly to Recruiter</strong>
+                        <p style="font-size:12px;color:#4338ca;margin-top:2px;">Uses your connected Gmail / SMTP account (configure in Settings) and attaches your tailored PDF documents.</p>
+                      </div>
+                      <div class="grid-2">
+                        <div><label class="field-label">Recruiter Email</label><input id="em-to" type="email" class="input" placeholder="hiring@company.com" /></div>
+                        <div><label class="field-label">Email Subject</label><input id="em-subject" class="input" value="${esc(`Application: ${selected.job?.title || "Role"} — ${resumeObj.full_name || state.user?.name || ""}`)}" /></div>
+                      </div>
+                      <div><label class="field-label">Personal Email Message</label><textarea id="em-body" rows="4" class="input">${esc(selected.cover_letter_text || "")}</textarea></div>
+                      <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;">
+                        <label style="display:flex;align-items:center;gap:6px;"><input id="em-att-res" type="checkbox" checked /> Attach Tailored Resume (PDF)</label>
+                        <label style="display:flex;align-items:center;gap:6px;"><input id="em-att-cl" type="checkbox" checked /> Attach Cover Letter (PDF)</label>
+                      </div>
+                      <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#1e293b;">
+                        <input id="em-confirm" type="checkbox" /> I reviewed this email and explicitly approve sending it now.
+                      </label>
+                      <div style="display:flex;justify-content:flex-end;">
+                        <button id="send-email-btn" type="button" class="btn btn-primary btn-sm">✉ Send Personal Email</button>
+                      </div>
+                    </div>
                   </div>`
                 : ""
             }
@@ -1013,6 +1335,41 @@
         state.selectedAppId = null;
         renderApprovals(root, alertHtml("success", "Application rejected."));
       } catch (err) {
+        $("#app-msg").innerHTML = alertHtml("error", err.message);
+      }
+    });
+
+    $("#send-email-btn")?.addEventListener("click", async () => {
+      const btn = $("#send-email-btn");
+      const toEmail = $("#em-to").value.trim();
+      const confirmed = $("#em-confirm").checked;
+      if (!toEmail) {
+        $("#app-msg").innerHTML = alertHtml("error", "Please enter the recruiter email address.");
+        return;
+      }
+      if (!confirmed) {
+        $("#app-msg").innerHTML = alertHtml("error", "Check the confirmation box to approve sending this email.");
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+      try {
+        const res = await api(`/applications/${selected.id}/send-email`, {
+          method: "POST",
+          body: JSON.stringify({
+            to_email: toEmail,
+            subject: $("#em-subject").value.trim(),
+            body: $("#em-body").value.trim(),
+            attach_resume: $("#em-att-res").checked,
+            attach_cover_letter: $("#em-att-cl").checked,
+            confirm_send: true,
+          }),
+        });
+        state.selectedAppId = null;
+        renderApprovals(root, alertHtml("success", res.message));
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "✉ Send Personal Email";
         $("#app-msg").innerHTML = alertHtml("error", err.message);
       }
     });
@@ -1121,15 +1478,91 @@
 
   /* ---------------- Page 6: Settings & Connections ---------------- */
   async function renderSettings(root, flash = "") {
-    const [settings, connectors] = await Promise.all([api("/settings"), api("/settings/connectors")]);
+    const [settings, connectors, emailCfg, sub] = await Promise.all([
+      api("/settings"),
+      api("/settings/connectors"),
+      api("/settings/email"),
+      api("/billing/subscription"),
+    ]);
 
     root.innerHTML = `
       <div class="page-head">
-        <div><h1>Settings &amp; Job Platform Connections</h1><p>Connect official ATS APIs, free public job feeds, and career URLs. API keys are encrypted at rest.</p></div>
+        <div><h1>Settings &amp; Job Platform Connections</h1><p>Manage billing, personal Gmail/SMTP, ATS APIs, and free public job feeds.</p></div>
       </div>
       <div id="set-msg">${flash}</div>
 
       <div class="section-gap">
+        <!-- Billing & Plan (Razorpay Checkout) -->
+        <div class="card stack" style="border-color:#a7f3d0;background:linear-gradient(to right,#ffffff,#f0fdf4);">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h3>Billing &amp; Subscription Plan</h3>
+              <p style="font-size:12px;color:#64748b;">
+                Current plan: <strong style="text-transform:uppercase;color:#0f172a;">${esc(sub.plan)}</strong>
+                (${esc(String(sub.status || "active").replace(/_/g, " "))})
+                ${sub.payment_id ? ` · Ref: <code>${esc(sub.payment_id)}</code>` : ""}
+              </p>
+            </div>
+            <span class="badge ${sub.plan === "pro" ? "badge-submitted" : "badge-approved"}">${esc(sub.plan)} Plan</span>
+          </div>
+          ${
+            !sub.razorpay_configured
+              ? `<div style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;padding:10px 12px;border-radius:8px;">
+                  <strong>Live Payments Setup:</strong> Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> to <code>.env</code>
+                  (from <a href="https://dashboard.razorpay.com/app/keys" target="_blank" rel="noreferrer">Razorpay Dashboard</a>) to accept real UPI / Card / NetBanking payments.
+                </div>`
+              : `<div style="font-size:12px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;padding:10px 12px;border-radius:8px;">
+                  Razorpay Checkout is configured with HMAC-SHA256 signature verification.
+                </div>`
+          }
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+            ${
+              sub.plan !== "pro" && sub.dev_sandbox_allowed && !sub.razorpay_configured
+                ? `<button type="button" id="bill-sandbox-btn" class="btn btn-secondary btn-sm">Try Pro (Dev Sandbox — No Charge)</button>`
+                : ""
+            }
+            ${
+              sub.plan !== "pro"
+                ? `<button type="button" id="bill-upgrade-btn" class="btn btn-success btn-sm">💳 Upgrade to Pro — ₹499/mo</button>`
+                : `<span style="font-size:12px;font-weight:600;color:#059669;padding:6px 0;">✓ Pro plan active</span>`
+            }
+          </div>
+        </div>
+
+        <!-- Personal Email (Gmail / SMTP) -->
+        <form id="email-cfg-form" class="card stack" style="border-color:#c7d2fe;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3>Personal Email Sending (Gmail / SMTP)</h3>
+              <p style="font-size:12px;color:#64748b;">Receive personal status alerts and send approved recruiter emails with your tailored resume PDF attached.</p>
+            </div>
+            ${emailCfg.configured ? `<span class="badge badge-connected">Connected (${esc(emailCfg.source)})</span>` : `<span class="badge badge-requires_credentials">Not configured</span>`}
+          </div>
+          <div style="font-size:12px;color:#3730a3;background:#eef2ff;padding:10px 12px;border-radius:8px;">
+            <strong>Gmail Setup:</strong> Host <code>smtp.gmail.com</code> · Port <code>587</code> · TLS ON · Use a 16-character <strong>Google App Password</strong> (Google Account → Security → 2-Step Verification → App passwords), never your regular password.
+          </div>
+          <div class="grid-3">
+            <div><label class="field-label">SMTP Host</label><input id="em-host" class="input" required placeholder="smtp.gmail.com" value="${esc(emailCfg.smtp_host || "smtp.gmail.com")}" /></div>
+            <div><label class="field-label">SMTP Port</label><input id="em-port" type="number" class="input" required value="${esc(emailCfg.smtp_port || 587)}" /></div>
+            <div><label class="field-label">Your Email / Username</label><input id="em-user" type="email" class="input" required placeholder="you@gmail.com" value="${esc(emailCfg.smtp_user || state.user?.email || "")}" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label class="field-label">From Email (Optional)</label><input id="em-from" type="email" class="input" placeholder="you@gmail.com" value="${esc(emailCfg.from_email || "")}" /></div>
+            <div><label class="field-label">App Password ${emailCfg.has_password ? '<span style="color:#059669;">(Saved)</span>' : ""}</label><input id="em-pass" type="password" class="input" placeholder="${emailCfg.has_password ? "Leave blank to keep saved password" : "16-character Gmail App Password"}" /></div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;">
+            <input id="em-tls" type="checkbox" ${emailCfg.use_tls !== false ? "checked" : ""} /> Use STARTTLS encryption (recommended for port 587)
+          </label>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+            <div>
+              ${emailCfg.configured ? `<button type="button" id="em-disc-btn" class="btn btn-danger btn-sm">Disconnect Email</button>` : ""}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" id="em-test-btn" class="btn btn-secondary btn-sm">✉ Send Test Email to Me</button>
+              <button type="submit" class="btn btn-primary btn-sm">💾 Save Email Settings</button>
+            </div>
+          </div>
+        </form>
         <div class="card stack">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <h3>All Job Platforms &amp; ATS Integrations (${connectors.length})</h3>
@@ -1183,6 +1616,117 @@
         </div>
       </div>
     `;
+
+    $("#bill-sandbox-btn")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/billing/dev-sandbox-upgrade", { method: "POST" });
+        renderSettings(root, alertHtml("info", res.message));
+      } catch (err) {
+        $("#set-msg").innerHTML = alertHtml("error", err.message);
+      }
+    });
+
+    $("#bill-upgrade-btn")?.addEventListener("click", async () => {
+      const btn = $("#bill-upgrade-btn");
+      btn.disabled = true;
+      btn.textContent = "Creating order...";
+      try {
+        const order = await api("/billing/create-order", {
+          method: "POST",
+          body: JSON.stringify({ plan: "pro" }),
+        });
+        if (order.mode !== "razorpay") {
+          $("#set-msg").innerHTML = alertHtml("info", order.message);
+          btn.disabled = false;
+          btn.textContent = "💳 Upgrade to Pro — ₹499/mo";
+          return;
+        }
+        // Dynamically load Razorpay official checkout script
+        await new Promise((resolve, reject) => {
+          if (window.Razorpay) return resolve();
+          const s = document.createElement("script");
+          s.src = "https://checkout.razorpay.com/v1/checkout.js";
+          s.onload = resolve;
+          s.onerror = () => reject(new Error("Could not load Razorpay Checkout SDK."));
+          document.head.appendChild(s);
+        });
+        const rzp = new window.Razorpay({
+          key: order.key_id,
+          amount: order.amount,
+          currency: order.currency,
+          name: "ApplyPilot",
+          description: "ApplyPilot Pro Subscription (Monthly)",
+          order_id: order.order_id,
+          prefill: { name: order.user_name, email: order.user_email },
+          theme: { color: "#4338ca" },
+          handler: async (resp) => {
+            try {
+              const verified = await api("/billing/verify-payment", {
+                method: "POST",
+                body: JSON.stringify({
+                  razorpay_order_id: resp.razorpay_order_id,
+                  razorpay_payment_id: resp.razorpay_payment_id,
+                  razorpay_signature: resp.razorpay_signature,
+                }),
+              });
+              renderSettings(root, alertHtml("success", verified.message));
+            } catch (err) {
+              $("#set-msg").innerHTML = alertHtml("error", err.message);
+            }
+          },
+        });
+        rzp.open();
+      } catch (err) {
+        $("#set-msg").innerHTML = alertHtml("error", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "💳 Upgrade to Pro — ₹499/mo";
+      }
+    });
+
+    $("#email-cfg-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/settings/email", {
+          method: "PUT",
+          body: JSON.stringify({
+            smtp_host: $("#em-host").value.trim(),
+            smtp_port: Number($("#em-port").value),
+            smtp_user: $("#em-user").value.trim(),
+            from_email: $("#em-from").value.trim() || undefined,
+            password: $("#em-pass").value.trim() || undefined,
+            use_tls: $("#em-tls").checked,
+          }),
+        });
+        renderSettings(root, alertHtml("success", "Personal email settings saved securely."));
+      } catch (err) {
+        $("#set-msg").innerHTML = alertHtml("error", err.message);
+      }
+    };
+
+    $("#em-test-btn").onclick = async () => {
+      const btn = $("#em-test-btn");
+      btn.disabled = true;
+      btn.textContent = "Sending test...";
+      try {
+        const res = await api("/settings/email/test", { method: "POST", body: JSON.stringify({}) });
+        $("#set-msg").innerHTML = alertHtml("success", res.message);
+      } catch (err) {
+        $("#set-msg").innerHTML = alertHtml("error", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✉ Send Test Email to Me";
+      }
+    };
+
+    $("#em-disc-btn")?.addEventListener("click", async () => {
+      try {
+        await api("/settings/email", { method: "DELETE" });
+        renderSettings(root, alertHtml("success", "Personal email account disconnected."));
+      } catch (err) {
+        $("#set-msg").innerHTML = alertHtml("error", err.message);
+      }
+    });
 
     root.querySelectorAll("[data-save-conn]").forEach((btn) => {
       btn.onclick = async () => {

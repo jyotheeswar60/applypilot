@@ -76,6 +76,8 @@ class ApplicationTrackingAgent:
                         to_email=user.email,
                         subject=f"Application Update: {company_label}",
                         body=msg,
+                        db=db,
+                        user_id=application.user_id,
                     )
 
         db.commit()

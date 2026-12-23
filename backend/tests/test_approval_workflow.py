@@ -210,3 +210,76 @@ def test_batch_prepare_by_location_approve_and_summary(client: TestClient) -> No
     assert s["manual_action_count"] == 2
     assert s["waiting_for_approval_count"] == 0
     assert s["submitted_count"] == 0
+
+
+def test_personal_email_settings_and_recruiter_send(client: TestClient, monkeypatch) -> None:
+    _, auth = register_and_auth(client, name="Mail User", email="mailuser@example.com")
+
+    # Configure personal SMTP (password must NEVER be echoed back)
+    put_em = client.put(
+        "/api/v1/settings/email",
+        headers={"Authorization": auth},
+        json={
+            "smtp_host": "smtp.gmail.com",
+            "smtp_port": 587,
+            "smtp_user": "mailuser@gmail.com",
+            "password": "super-secret-app-password",
+            "use_tls": True,
+        },
+    )
+    assert put_em.status_code == 200, put_em.text
+    assert put_em.json()["configured"] is True
+    assert put_em.json()["source"] == "user"
+    assert put_em.json()["has_password"] is True
+    assert "super-secret-app-password" not in put_em.text
+
+    job_id = _import_sample_job(client, auth, source="linkedin")
+    prep = client.post("/api/v1/applications/prepare", headers={"Authorization": auth}, json={"job_id": job_id})
+    app_id = prep.json()["id"]
+
+    # Blocked without explicit confirmation
+    blocked = client.post(
+        f"/api/v1/applications/{app_id}/send-email",
+        headers={"Authorization": auth},
+        json={
+            "to_email": "hr@company.com",
+            "subject": "Application for Python Engineer",
+            "body": "Hello team, please find my resume attached.",
+            "confirm_send": False,
+        },
+    )
+    assert blocked.status_code == 400
+
+    # Mock actual SMTP transport to avoid real email sending during tests
+    captured = {}
+
+    def _fake_send(**kwargs):
+        captured.update(kwargs)
+        return True, None
+
+    monkeypatch.setattr("app.api.routes.applications.send_email_detailed", _fake_send)
+
+    sent = client.post(
+        f"/api/v1/applications/{app_id}/send-email",
+        headers={"Authorization": auth},
+        json={
+            "to_email": "hr@company.com",
+            "subject": "Application for Python Engineer",
+            "body": "Hello team, please find my tailored resume and cover letter attached.",
+            "attach_resume": True,
+            "attach_cover_letter": True,
+            "confirm_send": True,
+        },
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["sent"] is True
+    assert sent.json()["status"] == ApplicationStatus.SUBMITTED
+    assert captured["to_email"] == "hr@company.com"
+    assert len(captured["attachments"]) == 2
+    assert captured["attachments"][0][0].endswith("_Resume.pdf")
+    assert captured["attachments"][1][0].endswith("_Cover_Letter.pdf")
+
+    # Disconnect email cleanly
+    disc = client.delete("/api/v1/settings/email", headers={"Authorization": auth})
+    assert disc.status_code == 200
+    assert client.get("/api/v1/settings/email", headers={"Authorization": auth}).json()["configured"] is False

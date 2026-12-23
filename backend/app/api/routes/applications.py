@@ -45,8 +45,11 @@ from app.schemas.application import (
     BatchApproveResponse,
     BatchPrepareRequest,
     BatchPrepareResponse,
+    SendApplicationEmailRequest,
+    SendApplicationEmailResponse,
     SubmissionResult,
 )
+from app.services.email_service import resolve_smtp_config, send_email_detailed
 from app.schemas.job import JobOut
 from app.services.document_generator import (
     generate_cover_letter_docx,
@@ -725,6 +728,107 @@ def submit_approved_application(
         return _submission_agent.submit_approved(db, app_obj)
     except SubmissionBlockedError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+
+
+@router.post("/{application_id}/send-email", response_model=SendApplicationEmailResponse)
+def send_personal_application_email(
+    application_id: str,
+    payload: SendApplicationEmailRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SendApplicationEmailResponse:
+    """Send an explicitly approved personal application/follow-up email to a recruiter.
+
+    Attaches tailored PDF resume and cover letter using the user's configured SMTP account.
+    """
+    if not payload.confirm_send:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Explicit confirmation is required: set confirm_send=true after reviewing the email.",
+        )
+
+    app_obj = _get_owned_application(db, application_id, current_user.id)
+    smtp_cfg = resolve_smtp_config(db=db, user_id=current_user.id)
+    if smtp_cfg is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Configure your personal email (Gmail App Password / SMTP) in Settings before sending emails.",
+        )
+
+    candidate_name = (app_obj.tailored_resume_data or {}).get("full_name") or current_user.name or "Candidate"
+    safe_name = "_".join(str(candidate_name).split()) or "Candidate"
+    attachments: list[tuple[str, bytes, str]] = []
+    if payload.attach_resume:
+        pdf_bytes = generate_resume_pdf(app_obj.tailored_resume_data or {})
+        attachments.append((f"{safe_name}_Resume.pdf", pdf_bytes, "application/pdf"))
+    if payload.attach_cover_letter and app_obj.cover_letter_text:
+        cl_bytes = generate_cover_letter_pdf(app_obj.cover_letter_text, str(candidate_name))
+        attachments.append((f"{safe_name}_Cover_Letter.pdf", cl_bytes, "application/pdf"))
+
+    sent, err = send_email_detailed(
+        to_email=payload.to_email.strip(),
+        subject=payload.subject.strip(),
+        body=payload.body.strip(),
+        smtp_config=smtp_cfg,
+        attachments=attachments,
+        reply_to=current_user.email,
+    )
+    if not sent:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=err or "Failed to send email.")
+
+    computed_hash = compute_application_content_hash(
+        job_id=app_obj.job_id,
+        resume_content=app_obj.tailored_resume_data,
+        cover_letter_content=app_obj.cover_letter_text,
+        screening_answers=app_obj.screening_answers,
+    )
+    app_obj.current_content_hash = computed_hash
+    db.add(
+        ApplicationApproval(
+            application_id=app_obj.id,
+            approved=True,
+            approved_at=datetime.now(timezone.utc),
+            content_hash=computed_hash,
+            invalidated=False,
+            reviewer_note=f"Approved & sent personally via email to {payload.to_email.strip()}",
+        )
+    )
+    if app_obj.status != ApplicationStatus.SUBMITTED:
+        app_obj.status = ApplicationStatus.SUBMITTED
+        app_obj.submitted_at = datetime.now(timezone.utc)
+    app_obj.submission_channel = "personal_email"
+    app_obj.submission_reference = f"email:{payload.to_email.strip()}"
+    app_obj.submission_error = None
+
+    job_label = app_obj.job.title if app_obj.job else app_obj.job_id
+    company_label = app_obj.job.company if app_obj.job else "Company"
+    db.add(
+        Notification(
+            user_id=current_user.id,
+            notification_type="application_submitted",
+            message=f"Personal email sent to {payload.to_email.strip()} for {job_label} at {company_label}.",
+            metadata_json={"application_id": app_obj.id, "to_email": payload.to_email.strip()},
+        )
+    )
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="application_sent_personal_email",
+            details={
+                "application_id": app_obj.id,
+                "to_email": payload.to_email.strip(),
+                "attachments": [a[0] for a in attachments],
+            },
+        )
+    )
+    db.commit()
+    return SendApplicationEmailResponse(
+        application_id=app_obj.id,
+        sent=True,
+        to_email=payload.to_email.strip(),
+        status=app_obj.status,
+        message=f"Email sent successfully to {payload.to_email.strip()} with {len(attachments)} attachment(s).",
+    )
 
 
 @router.post("/{application_id}/reject", response_model=ApplicationOut)

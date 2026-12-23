@@ -8,7 +8,9 @@
       name="description"
       content="ApplyPilot helps candidates discover verified roles, match skills transparently, tailor ATS-ready resumes, and submit applications only after explicit approval."
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <!-- Production backend URL used automatically on applypilot.online / github.io (localhost still uses :8000) -->
+    <meta name="applypilot-api-url" content="https://api.applypilot.online" />
+    <link rel="stylesheet" href="./styles.css?v=2" />
   </head>
   <body>
     <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
@@ -576,6 +578,6 @@
       </div>
     </div>
 
-    <script src="./app.js"></script>
+    <script src="./app.js?v=2"></script>
   </body>
 </html>

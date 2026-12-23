@@ -177,3 +177,25 @@ class ApplicationSummaryResponse(BaseModel):
     withdrawn_count: int
     by_source: dict[str, int]
     by_location: dict[str, int]
+
+
+class SendApplicationEmailRequest(BaseModel):
+    """Explicitly approved personal email sent to a recruiter with tailored documents."""
+
+    to_email: str = Field(..., min_length=5, max_length=255)
+    subject: str = Field(..., min_length=3, max_length=250)
+    body: str = Field(..., min_length=10, max_length=15000)
+    attach_resume: bool = True
+    attach_cover_letter: bool = True
+    confirm_send: bool = Field(
+        default=False,
+        description="Must be true to confirm the user personally reviewed and approved sending this email.",
+    )
+
+
+class SendApplicationEmailResponse(BaseModel):
+    application_id: str
+    sent: bool
+    to_email: str
+    status: str
+    message: str

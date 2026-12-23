@@ -24,9 +24,15 @@ services:
         fromDatabase:
           name: applypilot-db
           property: connectionString
+      - key: FRONTEND_URL
+        value: https://applypilot.online
       - key: CORS_ORIGINS
-        sync: false
+        value: https://applypilot.online,https://www.applypilot.online,https://jyotheeswar60.github.io
       - key: OPENAI_API_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
         sync: false
       - key: STORAGE_BACKEND
         value: local

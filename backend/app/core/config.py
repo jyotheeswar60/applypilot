@@ -85,6 +85,12 @@ class Settings(BaseSettings):
     smtp_from_email: str = "noreply@example.com"
     smtp_use_tls: bool = True
 
+    # Billing / Razorpay (India payments)
+    # Get keys from https://dashboard.razorpay.com/app/keys
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    pro_plan_price_inr: int = 499
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

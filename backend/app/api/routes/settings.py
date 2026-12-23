@@ -19,8 +19,16 @@ from app.schemas.settings import (
     ActivityLogOut,
     ConnectorConfigUpdate,
     ConnectorStatusOut,
+    PersonalEmailConfigOut,
+    PersonalEmailConfigUpdate,
+    PersonalEmailTestRequest,
     UserSettingsOut,
     UserSettingsUpdate,
+)
+from app.services.email_service import (
+    EMAIL_CONNECTOR_PLATFORM,
+    resolve_smtp_config,
+    send_email_detailed,
 )
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
@@ -151,6 +159,123 @@ def disconnect_connector(
         )
         db.commit()
     return MessageResponse(message=f"Disconnected saved configuration for '{key}'.")
+
+
+@router.get("/email", response_model=PersonalEmailConfigOut)
+def get_personal_email_settings(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PersonalEmailConfigOut:
+    """Return non-secret personal SMTP settings (password is NEVER returned)."""
+    cfg = resolve_smtp_config(db=db, user_id=current_user.id)
+    if cfg is None:
+        return PersonalEmailConfigOut(configured=False, source="none")
+    return PersonalEmailConfigOut(
+        configured=True,
+        source=cfg.source,
+        smtp_host=cfg.host,
+        smtp_port=cfg.port,
+        smtp_user=cfg.user,
+        from_email=cfg.from_email,
+        use_tls=cfg.use_tls,
+        has_password=bool(cfg.password),
+    )
+
+
+@router.put("/email", response_model=PersonalEmailConfigOut)
+def save_personal_email_settings(
+    payload: PersonalEmailConfigUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PersonalEmailConfigOut:
+    """Save the user's personal SMTP credentials (encrypted at rest when ENCRYPTION_KEY is set)."""
+    rec = (
+        db.query(ConnectorConfig)
+        .filter(
+            ConnectorConfig.user_id == current_user.id,
+            ConnectorConfig.platform == EMAIL_CONNECTOR_PLATFORM,
+        )
+        .first()
+    )
+    if rec is None:
+        rec = ConnectorConfig(
+            user_id=current_user.id,
+            platform=EMAIL_CONNECTOR_PLATFORM,
+            is_enabled=True,
+            config_json={},
+        )
+        db.add(rec)
+
+    rec.is_enabled = True
+    rec.config_json = {
+        "smtp_host": payload.smtp_host.strip(),
+        "smtp_port": payload.smtp_port,
+        "smtp_user": payload.smtp_user.strip(),
+        "from_email": (payload.from_email or payload.smtp_user).strip(),
+        "use_tls": payload.use_tls,
+    }
+    if payload.password and payload.password.strip():
+        rec.encrypted_credential = encrypt_field(payload.password.strip())
+
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="personal_email_configured",
+            details={"smtp_host": payload.smtp_host.strip(), "smtp_port": payload.smtp_port},
+        )
+    )
+    db.commit()
+    return get_personal_email_settings(current_user=current_user, db=db)
+
+
+@router.delete("/email", response_model=MessageResponse)
+def disconnect_personal_email(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    rec = (
+        db.query(ConnectorConfig)
+        .filter(
+            ConnectorConfig.user_id == current_user.id,
+            ConnectorConfig.platform == EMAIL_CONNECTOR_PLATFORM,
+        )
+        .first()
+    )
+    if rec is not None:
+        db.delete(rec)
+        db.add(ActivityLog(user_id=current_user.id, action="personal_email_disconnected", details={}))
+        db.commit()
+    return MessageResponse(message="Personal email settings disconnected.")
+
+
+@router.post("/email/test", response_model=MessageResponse)
+def test_personal_email(
+    payload: PersonalEmailTestRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    cfg = resolve_smtp_config(db=db, user_id=current_user.id)
+    if cfg is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Save your SMTP / Gmail App Password settings first before sending a test email.",
+        )
+    target = (payload.to_email or current_user.email).strip()
+    sent, err = send_email_detailed(
+        to_email=target,
+        subject="ApplyPilot — Test Email Connection",
+        body=(
+            f"Hi {current_user.name},\n\n"
+            "Your personal email account is successfully connected to ApplyPilot!\n"
+            "You can now receive status alerts and send explicitly approved recruiter emails "
+            "with your tailored resume and cover letter attached."
+        ),
+        smtp_config=cfg,
+        reply_to=current_user.email,
+    )
+    if not sent:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=err or "Failed to send test email.")
+    return MessageResponse(message=f"Test email sent successfully to {target}.")
 
 
 @router.get("/activity", response_model=list[ActivityLogOut])
