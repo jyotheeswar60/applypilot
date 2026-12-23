@@ -35,6 +35,8 @@ def test_connector_registry_exposes_all_platforms() -> None:
     assert {
         "greenhouse",
         "lever",
+        "remotive",
+        "arbeitnow",
         "company_career",
         "linkedin",
         "naukri",
@@ -42,3 +44,58 @@ def test_connector_registry_exposes_all_platforms() -> None:
         "wellfound",
         "internshala",
     }.issubset(platforms)
+
+
+def test_per_user_connector_configure_and_disconnect(client) -> None:
+    from tests.conftest import register_and_auth
+
+    _, auth = register_and_auth(client, name="Conn User", email="conn@example.com")
+
+    # Configure Greenhouse boards + encrypted API key
+    put_resp = client.put(
+        "/api/v1/settings/connectors/greenhouse",
+        headers={"Authorization": auth},
+        json={
+            "is_enabled": True,
+            "boards": ["razorpay", "postman"],
+            "api_key": "gh-secret-test-key",
+        },
+    )
+    assert put_resp.status_code == 200, put_resp.text
+    body = put_resp.json()
+    assert body["platform"] == "greenhouse"
+    assert body["credentials_configured"] is True
+    assert body["status"] == "connected"
+    assert body["saved_config"]["boards"] == ["razorpay", "postman"]
+    # Secret must NEVER be leaked in API response
+    assert "gh-secret-test-key" not in put_resp.text
+
+    # Confirm GET reflects per-user connection
+    get_resp = client.get("/api/v1/settings/connectors", headers={"Authorization": auth})
+    assert get_resp.status_code == 200
+    gh = next(item for item in get_resp.json() if item["platform"] == "greenhouse")
+    assert gh["credentials_configured"] is True
+    assert "gh-secret-test-key" not in get_resp.text
+
+    # Disconnect removes saved credential
+    del_resp = client.delete("/api/v1/settings/connectors/greenhouse", headers={"Authorization": auth})
+    assert del_resp.status_code == 200
+    after = client.get("/api/v1/settings/connectors", headers={"Authorization": auth})
+    gh_after = next(item for item in after.json() if item["platform"] == "greenhouse")
+    assert gh_after["saved_config"] == {}
+    assert gh_after["credentials_configured"] is False
+
+
+def test_static_html_css_js_frontend_served(client) -> None:
+    index = client.get("/")
+    assert index.status_code == 200
+    assert "ApplyPilot" in index.text
+    assert "/static/app.js" in index.text
+
+    css = client.get("/static/styles.css")
+    assert css.status_code == 200
+    assert "--brand" in css.text
+
+    js = client.get("/static/app.js")
+    assert js.status_code == 200
+    assert "/api/v1" in js.text

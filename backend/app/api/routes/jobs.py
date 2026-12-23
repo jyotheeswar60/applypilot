@@ -13,6 +13,7 @@ from app.agents.job_discovery import JobDiscoveryAgent, extract_skills_from_desc
 from app.agents.job_matching import JobMatchingAgent
 from app.api.deps import get_current_user
 from app.connectors.base import location_matches
+from app.connectors.registry import get_all_connectors, get_user_connector_search_extras
 from app.core.database import get_db
 from app.core.security import compute_job_fingerprint
 from app.models.activity import ActivityLog, Notification
@@ -49,7 +50,24 @@ def search_jobs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> JobSearchResponse:
-    jobs, new_added, duplicates, reports = _discovery_agent.search_and_store(db, payload)
+    # Merge user's saved connector boards/companies/feeds with request values
+    saved_extras = get_user_connector_search_extras(db, current_user.id)
+    merged_request = payload.model_copy(
+        update={
+            "greenhouse_boards": list(
+                dict.fromkeys([*payload.greenhouse_boards, *saved_extras["greenhouse_boards"]])
+            ),
+            "lever_companies": list(
+                dict.fromkeys([*payload.lever_companies, *saved_extras["lever_companies"]])
+            ),
+            "career_feed_urls": list(
+                dict.fromkeys([*payload.career_feed_urls, *saved_extras["career_feed_urls"]])
+            ),
+        }
+    )
+    user_connectors = get_all_connectors(db=db, user_id=current_user.id)
+    user_discovery = JobDiscoveryAgent(connectors=user_connectors)
+    jobs, new_added, duplicates, reports = user_discovery.search_and_store(db, merged_request)
 
     profile = _profile_agent.serialize_profile(_profile_agent.get_or_create_profile(db, current_user))
     prefs_obj = _profile_agent.get_or_create_preferences(db, current_user.id)

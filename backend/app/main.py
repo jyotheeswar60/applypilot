@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import (
     applications,
@@ -93,3 +95,12 @@ app.include_router(jobs.router, prefix=prefix)
 app.include_router(applications.router, prefix=prefix)
 app.include_router(notifications.router, prefix=prefix)
 app.include_router(settings_route.router, prefix=prefix)
+
+# Serve pure HTML/CSS/JS frontend from ../web when present (single-server local mode)
+WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+if WEB_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def serve_web_index() -> FileResponse:
+        return FileResponse(str(WEB_DIR / "index.html"))

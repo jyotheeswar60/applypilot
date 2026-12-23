@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.connectors.registry import list_connector_statuses
+from app.connectors.registry import get_all_connectors, list_connector_statuses
 from app.core.database import get_db
+from app.core.security import encrypt_field
 from app.core.storage import get_storage
 from app.models.activity import ActivityLog
 from app.models.application import ApplicationDocument
 from app.models.resume import Resume
-from app.models.user import User, UserSettings
+from app.models.user import ConnectorConfig, User, UserSettings
 from app.schemas.auth import MessageResponse
 from app.schemas.settings import (
     ActivityLogOut,
+    ConnectorConfigUpdate,
     ConnectorStatusOut,
     UserSettingsOut,
     UserSettingsUpdate,
@@ -65,9 +67,90 @@ def update_settings_route(
 
 @router.get("/connectors", response_model=list[ConnectorStatusOut])
 def get_connectors_status(
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> list[dict]:
-    return list_connector_statuses()
+    return list_connector_statuses(db=db, user_id=current_user.id)
+
+
+@router.put("/connectors/{platform}", response_model=ConnectorStatusOut)
+def configure_connector(
+    platform: str,
+    payload: ConnectorConfigUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    key = platform.lower().strip()
+    available = get_all_connectors()
+    if key not in available:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown platform '{platform}'. Supported: {sorted(available.keys())}",
+        )
+
+    rec = (
+        db.query(ConnectorConfig)
+        .filter(ConnectorConfig.user_id == current_user.id, ConnectorConfig.platform == key)
+        .first()
+    )
+    if rec is None:
+        rec = ConnectorConfig(user_id=current_user.id, platform=key, is_enabled=payload.is_enabled, config_json={})
+        db.add(rec)
+
+    rec.is_enabled = payload.is_enabled
+    cfg_data = dict(rec.config_json or {})
+    if payload.boards is not None:
+        cfg_data["boards"] = [b.strip().lower() for b in payload.boards if b.strip()]
+    if payload.companies is not None:
+        cfg_data["companies"] = [c.strip().lower() for c in payload.companies if c.strip()]
+    if payload.feed_urls is not None:
+        cfg_data["feed_urls"] = [u.strip() for u in payload.feed_urls if u.strip().startswith(("http://", "https://"))]
+    rec.config_json = cfg_data
+
+    if payload.clear_credential:
+        rec.encrypted_credential = None
+    elif payload.api_key and payload.api_key.strip():
+        rec.encrypted_credential = encrypt_field(payload.api_key.strip())
+
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="connector_configured",
+            details={
+                "platform": key,
+                "is_enabled": rec.is_enabled,
+                "has_credential": bool(rec.encrypted_credential),
+            },
+        )
+    )
+    db.commit()
+    statuses = list_connector_statuses(db=db, user_id=current_user.id)
+    return next(s for s in statuses if s["platform"] == key)
+
+
+@router.delete("/connectors/{platform}", response_model=MessageResponse)
+def disconnect_connector(
+    platform: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    key = platform.lower().strip()
+    rec = (
+        db.query(ConnectorConfig)
+        .filter(ConnectorConfig.user_id == current_user.id, ConnectorConfig.platform == key)
+        .first()
+    )
+    if rec is not None:
+        db.delete(rec)
+        db.add(
+            ActivityLog(
+                user_id=current_user.id,
+                action="connector_disconnected",
+                details={"platform": key},
+            )
+        )
+        db.commit()
+    return MessageResponse(message=f"Disconnected saved configuration for '{key}'.")
 
 
 @router.get("/activity", response_model=list[ActivityLogOut])

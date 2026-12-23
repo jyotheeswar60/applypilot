@@ -41,10 +41,10 @@ class ApplicationSubmissionAgent:
     def __init__(self, connectors: dict | None = None) -> None:
         self._connectors = connectors
 
-    def _resolve_connector(self, source: str):  # type: ignore[no-untyped-def]
+    def _resolve_connector(self, source: str, db: Session | None = None, user_id: str | None = None):  # type: ignore[no-untyped-def]
         if self._connectors is not None:
             return self._connectors.get(source)
-        return get_connector(source)
+        return get_connector(source, db=db, user_id=user_id)
 
     def verify_approval_integrity(self, db: Session, application: Application) -> ApplicationApproval:
         """Verify explicit approval exists and content has NOT changed since approval."""
@@ -100,7 +100,7 @@ class ApplicationSubmissionAgent:
                 message="Job vacancy is no longer active.",
             )
 
-        connector = self._resolve_connector(job.source)
+        connector = self._resolve_connector(job.source, db=db, user_id=application.user_id)
         manual_url = job.apply_url or job.job_url
         if connector is None or not connector.supports_api_apply or not connector.credentials_configured():
             application.status = ApplicationStatus.MANUAL_ACTION_REQUIRED

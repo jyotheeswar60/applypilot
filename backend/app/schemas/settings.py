@@ -56,6 +56,19 @@ class ConnectorStatusOut(BaseModel):
     supports_discovery: bool
     supports_api_apply: bool
     credentials_configured: bool
+    is_enabled: bool = True
+    saved_config: dict[str, Any] = Field(default_factory=dict)
     automation_policy: str
     setup_instructions: str
     status: str  # "connected" | "public_discovery_only" | "requires_credentials" | "manual_workflow"
+
+
+class ConnectorConfigUpdate(BaseModel):
+    """Per-user connector configuration (API keys are encrypted at rest and never returned)."""
+
+    is_enabled: bool = True
+    api_key: Optional[str] = Field(default=None, max_length=500)
+    clear_credential: bool = False
+    boards: Optional[list[str]] = None
+    companies: Optional[list[str]] = None
+    feed_urls: Optional[list[str]] = None

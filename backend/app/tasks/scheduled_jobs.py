@@ -6,6 +6,7 @@ from app.agents.application_submission import ApplicationSubmissionAgent, Submis
 from app.agents.candidate_profile import CandidateProfileAgent
 from app.agents.job_discovery import JobDiscoveryAgent
 from app.agents.job_matching import JobMatchingAgent
+from app.connectors.registry import get_all_connectors, get_user_connector_search_extras
 from app.core.database import SessionLocal
 from app.core.logging import get_logger, safe_error_summary
 from app.models.activity import ActivityLog, Notification
@@ -45,6 +46,7 @@ def run_scheduled_job_discovery() -> dict:
                 sources = user_settings.enabled_sources if user_settings else []
                 min_score = user_settings.minimum_match_score if user_settings else 65
 
+                saved_extras = get_user_connector_search_extras(db, user.id)
                 req = JobSearchRequest(
                     query=query,
                     skills=(profile.get("skills") or {}).get("technical", [])[:5],
@@ -52,8 +54,12 @@ def run_scheduled_job_discovery() -> dict:
                     employment_type=prefs.employment_type,
                     work_mode=prefs.work_mode,
                     sources=sources,
+                    greenhouse_boards=saved_extras["greenhouse_boards"],
+                    lever_companies=saved_extras["lever_companies"],
+                    career_feed_urls=saved_extras["career_feed_urls"],
                 )
-                jobs, new_added, _dupes, _reports = discovery_agent.search_and_store(db, req)
+                user_discovery = JobDiscoveryAgent(connectors=get_all_connectors(db=db, user_id=user.id))
+                jobs, new_added, _dupes, _reports = user_discovery.search_and_store(db, req)
                 total_new_jobs += new_added
 
                 strong_count = 0

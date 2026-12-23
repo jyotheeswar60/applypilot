@@ -65,7 +65,18 @@ class UserSettings(Base):
     require_approval_always: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     enabled_sources: Mapped[list] = mapped_column(
         JSON,
-        default=lambda: ["greenhouse", "lever", "company_career", "linkedin", "naukri", "indeed", "wellfound", "internshala"],
+        default=lambda: [
+            "greenhouse",
+            "lever",
+            "remotive",
+            "arbeitnow",
+            "company_career",
+            "linkedin",
+            "naukri",
+            "indeed",
+            "wellfound",
+            "internshala",
+        ],
         nullable=False,
     )
     updated_at: Mapped[datetime] = mapped_column(

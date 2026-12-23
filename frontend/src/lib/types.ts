@@ -276,6 +276,13 @@ export interface ConnectorStatus {
   supports_discovery: boolean;
   supports_api_apply: boolean;
   credentials_configured: boolean;
+  is_enabled: boolean;
+  saved_config: {
+    boards?: string[];
+    companies?: string[];
+    feed_urls?: string[];
+    [key: string]: unknown;
+  };
   automation_policy: string;
   setup_instructions: string;
   status: string;

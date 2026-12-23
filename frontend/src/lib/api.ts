@@ -226,5 +226,22 @@ export const api = {
   updateSettings: (body: Partial<UserSettings>) =>
     request<UserSettings>("/settings", { method: "PUT", body: JSON.stringify(body) }),
   getConnectors: () => request<ConnectorStatus[]>("/settings/connectors"),
+  configureConnector: (
+    platform: string,
+    body: {
+      is_enabled: boolean;
+      api_key?: string;
+      clear_credential?: boolean;
+      boards?: string[];
+      companies?: string[];
+      feed_urls?: string[];
+    }
+  ) =>
+    request<ConnectorStatus>(`/settings/connectors/${platform}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  disconnectConnector: (platform: string) =>
+    request<{ message: string }>(`/settings/connectors/${platform}`, { method: "DELETE" }),
   deleteAccount: () => request<{ message: string }>("/settings/account", { method: "DELETE" }),
 };

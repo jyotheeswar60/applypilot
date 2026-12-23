@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ApplyPilot — Career Automation Platform for India</title>
+    <meta
+      name="description"
+      content="ApplyPilot helps candidates discover verified roles, match skills transparently, tailor ATS-ready resumes, and submit applications only after explicit approval."
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
+    <div id="view-landing" class="site">
+      <!-- Sticky Header -->
+      <header class="site-header">
+        <div class="container site-nav">
+          <a href="#top" class="brand" style="text-decoration:none;">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l8 18-8-4-8 4 8-18z"></path>
+              </svg>
+            </span>
+            <span>ApplyPilot</span>
+          </a>
+
+          <nav class="site-links" aria-label="Primary navigation">
+            <a href="#features">Product</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#security">Security</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#faq">FAQ</a>
+          </nav>
+
+          <div class="site-cta">
+            <button class="btn btn-ghost" data-auth-mode="login">Sign in</button>
+            <button class="btn btn-primary" data-auth-mode="register">Get Started Free</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Hero Section -->
+      <section id="top" class="hero-wrap">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="eyebrow-dot"></span>
+              Built for India&apos;s Engineering &amp; Product Hiring Market
+            </div>
+            <h1 class="hero-title">
+              Apply to better roles faster, with <span>full human control.</span>
+            </h1>
+            <p class="hero-lead">
+              ApplyPilot brings resume intelligence, multi-platform job discovery, explainable
+              0–100% compatibility scoring, and ATS-friendly document tailoring into one
+              compliant workspace — never submitting a single application without your approval.
+            </p>
+            <div class="hero-buttons">
+              <button class="btn btn-primary btn-lg" data-auth-mode="register">
+                Create Free Account
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+              </button>
+              <button class="btn btn-secondary btn-lg" data-auth-mode="login">
+                Open Dashboard
+              </button>
+            </div>
+            <div class="hero-trust">
+              <span><b class="check-dot">✓</b> Zero fabricated skills</span>
+              <span><b class="check-dot">✓</b> SHA-256 approval lock</span>
+              <span><b class="check-dot">✓</b> No credit card required</span>
+            </div>
+          </div>
+
+          <!-- Realistic Product UI Preview -->
+          <div class="mockup-window" aria-label="ApplyPilot workspace preview">
+            <div class="mockup-chrome">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <div class="mockup-url">app.applypilot.in/dashboard</div>
+              <span class="badge badge-submitted">Live</span>
+            </div>
+            <div class="mockup-body">
+              <div class="mock-kpis">
+                <div class="mock-kpi">
+                  <small>Matches</small>
+                  <strong>24</strong>
+                </div>
+                <div class="mock-kpi">
+                  <small>Pending</small>
+                  <strong>6</strong>
+                </div>
+                <div class="mock-kpi">
+                  <small>Applied</small>
+                  <strong style="color:#059669;">11</strong>
+                </div>
+              </div>
+
+              <div class="mock-job">
+                <div class="mock-job-meta">
+                  <strong>Senior Python Backend Engineer</strong>
+                  <span>Razorpay · Bengaluru (Hybrid) · Greenhouse ATS</span>
+                  <div class="mock-tags">
+                    <span class="chip chip-ok">✓ Python</span>
+                    <span class="chip chip-ok">✓ FastAPI</span>
+                    <span class="chip chip-ok">✓ PostgreSQL</span>
+                    <span class="chip chip-miss">Missing: Docker</span>
+                  </div>
+                </div>
+                <div class="score-ring" style="background:conic-gradient(#16a34a 331deg,#e2e8f0 0deg)">
+                  <span>92%</span>
+                </div>
+              </div>
+
+              <div class="mock-job">
+                <div class="mock-job-meta">
+                  <strong>Platform Engineer — Distributed APIs</strong>
+                  <span>Remote India · Remotive Public API</span>
+                  <div class="mock-tags">
+                    <span class="chip chip-ok">✓ SQL</span>
+                    <span class="chip chip-ok">✓ Redis</span>
+                    <span class="chip chip-ok">✓ REST API</span>
+                  </div>
+                </div>
+                <div class="score-ring" style="background:conic-gradient(#4f46e5 302deg,#e2e8f0 0deg)">
+                  <span>84%</span>
+                </div>
+              </div>
+
+              <div class="mock-lock">
+                <span>Content hash verified · Ready for explicit approval</span>
+                <span class="badge badge-submitted">Approved</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Supported Platforms Strip -->
+      <section id="platforms" class="logo-strip">
+        <div class="container">
+          <div class="logo-strip-label">Unified Connectors Across Leading ATS Platforms &amp; Job Boards</div>
+          <div class="logo-row">
+            <span class="partner-wordmark">Greenhouse</span>
+            <span class="partner-wordmark">Lever</span>
+            <span class="partner-wordmark">Remotive</span>
+            <span class="partner-wordmark">Arbeitnow</span>
+            <span class="partner-wordmark">LinkedIn</span>
+            <span class="partner-wordmark">Naukri</span>
+            <span class="partner-wordmark">Indeed</span>
+            <span class="partner-wordmark">Wellfound</span>
+            <span class="partner-wordmark">Internshala</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Product Features -->
+      <section id="features" class="band">
+        <div class="container">
+          <div class="sec-head">
+            <div class="sec-kicker">Platform Capabilities</div>
+            <h2>Built like an enterprise recruiting desk — for candidates</h2>
+            <p>
+              Nine coordinated AI agents handle repetitive search and preparation work while
+              keeping every factual claim and final submission strictly under your control.
+            </p>
+          </div>
+
+          <div class="corp-features">
+            <div class="corp-feature">
+              <div class="icon-tile">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+              </div>
+              <h3>Resume Intelligence</h3>
+              <p>Upload PDF or DOCX once. Extract verified skills, experience, internships, projects, and education into an editable structured profile.</p>
+            </div>
+
+            <div class="corp-feature">
+              <div class="icon-tile">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              </div>
+              <h3>Multi-Platform Discovery</h3>
+              <p>Pull live roles from Remotive, Arbeitnow, Greenhouse, Lever, and RSS/JSON-LD career feeds with automatic deduplication and city alias matching.</p>
+            </div>
+
+            <div class="corp-feature">
+              <div class="icon-tile">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+              </div>
+              <h3>Explainable Match Scoring</h3>
+              <p>Every role receives a transparent 0–100% score weighted across skills (35%), experience (20%), title (15%), location (10%), education (10%), and preferences (10%).</p>
+            </div>
+
+            <div class="corp-feature">
+              <div class="icon-tile">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </div>
+              <h3>Grounded Document Tailoring</h3>
+              <p>Generates ATS-ready PDF &amp; DOCX resumes and tailored cover letters strictly from your verified profile — zero hallucinated credentials.</p>
+            </div>
+
+            <div class="corp-feature">
+              <div class="icon-tile">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              </div>
+              <h3>Mandatory Approval Gate</h3>
+              <p>Review tailored documents and screening answers in one queue. Any post-approval edit automatically invalidates approval via SHA-256 hash locking.</p>
+            </div>
+
+            <div class="corp-feature">
+              <div class="icon-tile">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+              </div>
+              <h3>Batch Apply &amp; Lifecycle Tracker</h3>
+              <p>Prepare all matching roles in a location, approve selected in one click, inspect exact applied counts, track interviews, and export CSV reports.</p>
+            </div>
+          </div>
+
+          <div class="metrics-row">
+            <div><strong>9</strong><span>Specialized AI Agents</span></div>
+            <div><strong>10</strong><span>Supported Platforms &amp; ATS</span></div>
+            <div><strong>4</strong><span>Tailored Files Per Role</span></div>
+            <div><strong>100%</strong><span>Human-Approved Submissions</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works -->
+      <section id="how-it-works" class="band band-muted">
+        <div class="container">
+          <div class="sec-head">
+            <div class="sec-kicker">Workflow</div>
+            <h2>From resume upload to tracked offers in three steps</h2>
+            <p>Designed for clarity, speed, and compliance across every major hiring platform in India.</p>
+          </div>
+
+          <div class="steps-grid">
+            <div class="step-card">
+              <span class="step-num">1</span>
+              <h3>Build your verified profile</h3>
+              <p>Upload your PDF or DOCX resume, confirm extracted skills, and set preferred roles, Indian cities, salary range (INR LPA), and work mode.</p>
+            </div>
+            <div class="step-card">
+              <span class="step-num">2</span>
+              <h3>Discover &amp; batch prepare</h3>
+              <p>Search live public feeds and connected ATS boards, import roles from Indian job boards, review match scores, and prepare tailored application bundles.</p>
+            </div>
+            <div class="step-card">
+              <span class="step-num">3</span>
+              <h3>Approve, apply &amp; track</h3>
+              <p>Review every document and screening answer, explicitly approve selected applications, submit via authorized APIs or direct links, and track progress to offer.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Enterprise Security Band -->
+      <section id="security" class="band band-dark">
+        <div class="container">
+          <div class="sec-head">
+            <div class="sec-kicker">Trust &amp; Compliance</div>
+            <h2>Security engineered into every step</h2>
+            <p>ApplyPilot protects candidate data and respects every job platform&apos;s terms of service.</p>
+          </div>
+
+          <div class="security-grid">
+            <div class="security-item">
+              <div class="security-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <div>
+                <h3>Encrypted Credentials &amp; PII</h3>
+                <p>Passwords hashed with bcrypt, JWT logout revocation, Fernet encryption for sensitive fields and API keys, and automatic log redaction.</p>
+              </div>
+            </div>
+            <div class="security-item">
+              <div class="security-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <div>
+                <h3>Cryptographic Approval Lock</h3>
+                <p>Every approval records a SHA-256 hash over the exact resume, cover letter, and screening answers. Modified drafts cannot submit without re-approval.</p>
+              </div>
+            </div>
+            <div class="security-item">
+              <div class="security-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m22 4-10 10.01-3-3"/></svg>
+              </div>
+              <div>
+                <h3>Terms-of-Service Compliance</h3>
+                <p>Official APIs and permitted public feeds only. Never bypasses CAPTCHAs, login walls, rate limits, or platform security controls.</p>
+              </div>
+            </div>
+            <div class="security-item">
+              <div class="security-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </div>
+              <div>
+                <h3>Prompt-Injection Defense</h3>
+                <p>Untrusted job descriptions and resume text are isolated inside strict data fences before AI processing, preventing instruction override attacks.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pricing Section -->
+      <section id="pricing" class="band">
+        <div class="container">
+          <div class="sec-head">
+            <div class="sec-kicker">Pricing</div>
+            <h2>Simple, transparent plans</h2>
+            <p>Start free and self-host or upgrade when your job search scales.</p>
+          </div>
+
+          <div class="pricing-grid">
+            <div class="price-card">
+              <h3>Starter</h3>
+              <p style="font-size:13px;color:var(--muted);">For active individual job seekers</p>
+              <div class="price-amount">₹0 <span>/ forever</span></div>
+              <ul class="price-list">
+                <li>PDF &amp; DOCX resume parsing</li>
+                <li>Live Remotive &amp; Arbeitnow discovery</li>
+                <li>Greenhouse &amp; Lever public boards</li>
+                <li>Weighted 0–100% compatibility scoring</li>
+                <li>Approval queue &amp; lifecycle tracker</li>
+              </ul>
+              <button class="btn btn-secondary" data-auth-mode="register">Start Free</button>
+            </div>
+
+            <div class="price-card featured">
+              <span class="price-pill">Most Popular</span>
+              <h3>Pro</h3>
+              <p style="font-size:13px;color:var(--muted);">With OpenAI Structured Outputs &amp; alerts</p>
+              <div class="price-amount">₹499 <span>/ month</span></div>
+              <ul class="price-list">
+                <li>Everything in Starter</li>
+                <li>OpenAI-enhanced resume &amp; cover letters</li>
+                <li>Batch prepare &amp; approve workflows</li>
+                <li>Skill gap insights across matched roles</li>
+                <li>SMTP email alerts &amp; CSV exports</li>
+              </ul>
+              <button class="btn btn-primary" data-auth-mode="register">Get Started with Pro</button>
+            </div>
+
+            <div class="price-card">
+              <h3>Teams &amp; Colleges</h3>
+              <p style="font-size:13px;color:var(--muted);">For placement cells &amp; career coaches</p>
+              <div class="price-amount">Custom</div>
+              <ul class="price-list">
+                <li>Dedicated PostgreSQL &amp; Redis deployment</li>
+                <li>Authorized ATS partner integrations</li>
+                <li>Centralized audit &amp; compliance logs</li>
+                <li>Custom company career RSS feeds</li>
+                <li>Priority onboarding &amp; support</li>
+              </ul>
+              <a href="mailto:support@applypilot.in" class="btn btn-secondary">Contact Sales</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="band band-muted">
+        <div class="container">
+          <div class="sec-head">
+            <div class="sec-kicker">FAQ</div>
+            <h2>Frequently asked questions</h2>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>Does ApplyPilot ever submit an application without my permission?</summary>
+              <p>No. Every single application waits in your Approval Queue until you explicitly approve it. If you edit the tailored resume, cover letter, or answers afterward, approval is automatically invalidated via SHA-256 hash checking.</p>
+            </details>
+            <details class="faq-item">
+              <summary>How do LinkedIn, Naukri, Indeed, Wellfound, and Internshala work?</summary>
+              <p>Those platforms restrict unauthorized scraping and automated submissions. ApplyPilot respects their terms by providing direct search links, one-paste manual job import, tailored PDF/DOCX bundles, and clear manual handoff links.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Do I need an OpenAI API key to use ApplyPilot?</summary>
+              <p>No. Without an OpenAI key, ApplyPilot runs cleanly in deterministic fallback mode so parsing, scoring, resume reordering, and document exports all work immediately. Adding your key upgrades output quality with Structured Outputs.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Will the AI invent skills or work experience I don&apos;t have?</summary>
+              <p>Never. Every agent is strictly grounded in your verified candidate profile, and unknown or sensitive screening declarations (visa sponsorship, work authorization, exact compensation) are flagged for your input.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final CTA -->
+      <section class="band">
+        <div class="container">
+          <div class="cta-box">
+            <h2>Take control of your job search today</h2>
+            <p>Create your free ApplyPilot workspace in under a minute — upload your resume and start discovering matched roles across India.</p>
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn btn-white btn-lg" data-auth-mode="register">Create Free Account</button>
+              <button class="btn btn-ghost-dark btn-lg" data-auth-mode="login">Sign in</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Official 4-Column Corporate Footer -->
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-grid">
+            <div>
+              <div class="brand brand-light" style="margin-bottom:14px;">
+                <span class="brand-mark" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l8 18-8-4-8 4 8-18z"></path>
+                  </svg>
+                </span>
+                <span>ApplyPilot</span>
+              </div>
+              <p style="font-size:13px;max-width:300px;line-height:1.65;">
+                Compliant AI career automation for candidates in India. Grounded resumes, transparent matching, and mandatory human approval.
+              </p>
+            </div>
+
+            <div class="footer-col">
+              <h4>Product</h4>
+              <ul>
+                <li><a href="#features">Capabilities</a></li>
+                <li><a href="#how-it-works">How It Works</a></li>
+                <li><a href="#security">Security</a></li>
+                <li><a href="#pricing">Pricing</a></li>
+              </ul>
+            </div>
+
+            <div class="footer-col">
+              <h4>Resources</h4>
+              <ul>
+                <li><a href="/docs" target="_blank" rel="noreferrer">API Documentation</a></li>
+                <li><a href="/redoc" target="_blank" rel="noreferrer">ReDoc Reference</a></li>
+                <li><a href="/health" target="_blank" rel="noreferrer">System Status</a></li>
+                <li><a href="https://github.com/jyotheeswar60/applypilot" target="_blank" rel="noreferrer">GitHub Repository</a></li>
+              </ul>
+            </div>
+
+            <div class="footer-col">
+              <h4>Company</h4>
+              <ul>
+                <li><a href="#faq">FAQ</a></li>
+                <li><a href="mailto:support@applypilot.in">Contact Support</a></li>
+                <li><a href="#security">Privacy &amp; Compliance</a></li>
+                <li><a href="https://github.com/jyotheeswar60/applypilot/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT License</a></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="footer-bottom">
+            <span>© 2026 ApplyPilot Technologies. All rights reserved.</span>
+            <span>Built with FastAPI, PostgreSQL, Celery, OpenAI &amp; Vanilla Web Standards</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- ==================== SPLIT CORPORATE AUTH VIEW ==================== -->
+    <div id="view-auth" class="auth-screen hidden">
+      <div class="auth-brand-panel">
+        <div class="brand brand-light">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l8 18-8-4-8 4 8-18z"></path>
+            </svg>
+          </span>
+          <span>ApplyPilot</span>
+        </div>
+
+        <div class="auth-brand-copy">
+          <h2>Your career search, organized and under your control.</h2>
+          <p>Sign in to review matched opportunities, customize ATS-ready documents, and approve applications with full transparency.</p>
+          <ul class="auth-bullets">
+            <li>Zero fabricated qualifications or unverified claims</li>
+            <li>SHA-256 content lock on every approved application</li>
+            <li>Encrypted API keys &amp; full account deletion anytime</li>
+          </ul>
+        </div>
+
+        <div style="font-size:12px;color:#94a3b8;">© 2026 ApplyPilot Technologies</div>
+      </div>
+
+      <div class="auth-form-panel">
+        <div class="auth-box">
+          <div class="auth-header">
+            <h1 id="auth-title">Welcome back</h1>
+            <p id="auth-subtitle">Sign in to ApplyPilot</p>
+          </div>
+          <div id="auth-feedback"></div>
+          <form id="auth-form" class="stack"></form>
+          <div id="auth-switch" style="margin-top:18px;text-align:center;font-size:13px;color:#64748b;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== AUTHENTICATED APP WORKSPACE ==================== -->
+    <div id="view-app" class="app-shell hidden">
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-head">
+          <div class="brand brand-light" style="font-size:15px;">
+            <span class="brand-mark" style="width:30px;height:30px;" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l8 18-8-4-8 4 8-18z"></path>
+              </svg>
+            </span>
+            <span>ApplyPilot</span>
+          </div>
+          <button id="close-sidebar" class="btn btn-ghost-dark btn-sm hidden" aria-label="Close menu">✕</button>
+        </div>
+
+        <nav class="nav-list">
+          <button class="nav-item active" data-route="overview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            Overview
+          </button>
+          <button class="nav-item" data-route="profile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            Candidate Profile
+          </button>
+          <button class="nav-item" data-route="jobs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+            Job Discovery
+          </button>
+          <button class="nav-item" data-route="approvals">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            Approval Queue
+          </button>
+          <button class="nav-item" data-route="tracker">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+            Application Tracker
+          </button>
+          <button class="nav-item" data-route="settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.41 1.09H21a2 2 0 0 1 0 4h-.09c-.64.07-1.15.49-1.51 1.09z"/></svg>
+            Settings &amp; Platforms
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <strong id="sidebar-user-name">User</strong>
+          <div id="sidebar-user-email" style="margin-bottom:10px;overflow:hidden;text-overflow:ellipsis;"></div>
+          <button id="logout-btn" class="btn btn-ghost-dark btn-sm" style="width:100%;justify-content:flex-start;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <div class="main-col">
+        <header class="topbar">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <button id="menu-btn" class="menu-btn" aria-label="Open menu">☰</button>
+            <span class="topbar-note">
+              <span class="status-dot"></span>
+              Approval gate active · No application is submitted without explicit sign-off
+            </span>
+          </div>
+          <div class="notif-wrap">
+            <button id="notif-btn" class="notif-btn" aria-label="Notifications">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span id="notif-badge" class="notif-count hidden">0</span>
+            </button>
+            <div id="notif-panel" class="notif-panel hidden">
+              <div class="notif-panel-head">
+                <span>Notifications</span>
+                <button id="notif-read-all" class="btn btn-secondary btn-sm" style="padding:3px 8px;">Mark all read</button>
+              </div>
+              <div id="notif-list" class="notif-list"></div>
+            </div>
+          </div>
+        </header>
+        <main id="page-root" class="content"></main>
+      </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
