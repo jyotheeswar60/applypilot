@@ -95,12 +95,6 @@ class Settings(BaseSettings):
     smtp_from_email: str = "noreply@example.com"
     smtp_use_tls: bool = True
 
-    # Billing / Razorpay (India payments)
-    # Get keys from https://dashboard.razorpay.com/app/keys
-    razorpay_key_id: str = ""
-    razorpay_key_secret: str = ""
-    pro_plan_price_inr: int = 499
-
     # Google OAuth 2.0 (Sign in with Google)
     # Create Web OAuth Client at https://console.cloud.google.com/apis/credentials
     google_client_id: str = ""

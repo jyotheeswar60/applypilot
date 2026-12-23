@@ -106,7 +106,7 @@
       notifications: [
         {
           id: "n-1",
-          message: "Preview Mode active: deploy the FastAPI backend on Render to enable real accounts, PDF parsing, emails & Razorpay checkout.",
+          message: "Preview Mode active: deploy the FastAPI backend on Render to enable real accounts, PDF parsing & live emails.",
           read: false,
           created_at: new Date().toISOString(),
         },
@@ -136,7 +136,7 @@
     const bar = document.createElement("div");
     bar.id = "preview-mode-banner";
     bar.style.cssText = "background:#fffbeb;color:#92400e;border-bottom:1px solid #fde68a;padding:8px 16px;font-size:12px;text-align:center;";
-    bar.innerHTML = `<strong>Interactive Preview Mode (Browser Only)</strong> — Live backend at <code>${esc(API_HOST)}</code> is not deployed yet. Deploy the FastAPI backend on Render to enable real logins, PDF parsing, live emails &amp; Razorpay payments.`;
+    bar.innerHTML = `<strong>Interactive Preview Mode (Browser Only)</strong> — Live backend at <code>${esc(API_HOST)}</code> is not deployed yet. Deploy the FastAPI backend on Render to enable real logins, PDF parsing &amp; live emails.`;
     document.body.prepend(bar);
   }
   async function demoApi(path, options = {}) {
@@ -267,10 +267,6 @@
     }
     if (path.endsWith("/send-email")) {
       throw new Error("Real email sending requires the FastAPI backend deployed at api.applypilot.online.");
-    }
-    if (path === "/billing/subscription") return { plan: "starter", status: "active", provider: "free", razorpay_configured: false, dev_sandbox_allowed: false };
-    if (path === "/billing/create-order") {
-      return { mode: "not_configured", message: "Real Razorpay checkout requires deploying the FastAPI backend at api.applypilot.online with RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET." };
     }
     if (path === "/settings") {
       if (method === "PUT") { Object.assign(d.settings, body); saveDemo(d); }
@@ -1587,57 +1583,19 @@
 
   /* ---------------- Page 6: Settings & Connections ---------------- */
   async function renderSettings(root, flash = "") {
-    const [settings, connectors, emailCfg, sub] = await Promise.all([
+    const [settings, connectors, emailCfg] = await Promise.all([
       api("/settings"),
       api("/settings/connectors"),
       api("/settings/email"),
-      api("/billing/subscription"),
     ]);
 
     root.innerHTML = `
       <div class="page-head">
-        <div><h1>Settings &amp; Job Platform Connections</h1><p>Manage billing, personal Gmail/SMTP, ATS APIs, and free public job feeds.</p></div>
+        <div><h1>Settings &amp; Job Platform Connections</h1><p>Manage personal Gmail/SMTP, ATS APIs, and free public job feeds.</p></div>
       </div>
       <div id="set-msg">${flash}</div>
 
       <div class="section-gap">
-        <!-- Billing & Plan (Razorpay Checkout) -->
-        <div class="card stack" style="border-color:#a7f3d0;background:linear-gradient(to right,#ffffff,#f0fdf4);">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div>
-              <h3>Billing &amp; Subscription Plan</h3>
-              <p style="font-size:12px;color:#64748b;">
-                Current plan: <strong style="text-transform:uppercase;color:#0f172a;">${esc(sub.plan)}</strong>
-                (${esc(String(sub.status || "active").replace(/_/g, " "))})
-                ${sub.payment_id ? ` · Ref: <code>${esc(sub.payment_id)}</code>` : ""}
-              </p>
-            </div>
-            <span class="badge ${sub.plan === "pro" ? "badge-submitted" : "badge-approved"}">${esc(sub.plan)} Plan</span>
-          </div>
-          ${
-            !sub.razorpay_configured
-              ? `<div style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;padding:10px 12px;border-radius:8px;">
-                  <strong>Live Payments Setup:</strong> Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> to <code>.env</code>
-                  (from <a href="https://dashboard.razorpay.com/app/keys" target="_blank" rel="noreferrer">Razorpay Dashboard</a>) to accept real UPI / Card / NetBanking payments.
-                </div>`
-              : `<div style="font-size:12px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;padding:10px 12px;border-radius:8px;">
-                  Razorpay Checkout is configured with HMAC-SHA256 signature verification.
-                </div>`
-          }
-          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
-            ${
-              sub.plan !== "pro" && sub.dev_sandbox_allowed && !sub.razorpay_configured
-                ? `<button type="button" id="bill-sandbox-btn" class="btn btn-secondary btn-sm">Try Pro (Dev Sandbox — No Charge)</button>`
-                : ""
-            }
-            ${
-              sub.plan !== "pro"
-                ? `<button type="button" id="bill-upgrade-btn" class="btn btn-success btn-sm">💳 Upgrade to Pro — ₹499/mo</button>`
-                : `<span style="font-size:12px;font-weight:600;color:#059669;padding:6px 0;">✓ Pro plan active</span>`
-            }
-          </div>
-        </div>
-
         <!-- Personal Email (Gmail / SMTP) -->
         <form id="email-cfg-form" class="card stack" style="border-color:#c7d2fe;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -1725,73 +1683,6 @@
         </div>
       </div>
     `;
-
-    $("#bill-sandbox-btn")?.addEventListener("click", async () => {
-      try {
-        const res = await api("/billing/dev-sandbox-upgrade", { method: "POST" });
-        renderSettings(root, alertHtml("info", res.message));
-      } catch (err) {
-        $("#set-msg").innerHTML = alertHtml("error", err.message);
-      }
-    });
-
-    $("#bill-upgrade-btn")?.addEventListener("click", async () => {
-      const btn = $("#bill-upgrade-btn");
-      btn.disabled = true;
-      btn.textContent = "Creating order...";
-      try {
-        const order = await api("/billing/create-order", {
-          method: "POST",
-          body: JSON.stringify({ plan: "pro" }),
-        });
-        if (order.mode !== "razorpay") {
-          $("#set-msg").innerHTML = alertHtml("info", order.message);
-          btn.disabled = false;
-          btn.textContent = "💳 Upgrade to Pro — ₹499/mo";
-          return;
-        }
-        // Dynamically load Razorpay official checkout script
-        await new Promise((resolve, reject) => {
-          if (window.Razorpay) return resolve();
-          const s = document.createElement("script");
-          s.src = "https://checkout.razorpay.com/v1/checkout.js";
-          s.onload = resolve;
-          s.onerror = () => reject(new Error("Could not load Razorpay Checkout SDK."));
-          document.head.appendChild(s);
-        });
-        const rzp = new window.Razorpay({
-          key: order.key_id,
-          amount: order.amount,
-          currency: order.currency,
-          name: "ApplyPilot",
-          description: "ApplyPilot Pro Subscription (Monthly)",
-          order_id: order.order_id,
-          prefill: { name: order.user_name, email: order.user_email },
-          theme: { color: "#4338ca" },
-          handler: async (resp) => {
-            try {
-              const verified = await api("/billing/verify-payment", {
-                method: "POST",
-                body: JSON.stringify({
-                  razorpay_order_id: resp.razorpay_order_id,
-                  razorpay_payment_id: resp.razorpay_payment_id,
-                  razorpay_signature: resp.razorpay_signature,
-                }),
-              });
-              renderSettings(root, alertHtml("success", verified.message));
-            } catch (err) {
-              $("#set-msg").innerHTML = alertHtml("error", err.message);
-            }
-          },
-        });
-        rzp.open();
-      } catch (err) {
-        $("#set-msg").innerHTML = alertHtml("error", err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "💳 Upgrade to Pro — ₹499/mo";
-      }
-    });
 
     $("#email-cfg-form").onsubmit = async (e) => {
       e.preventDefault();

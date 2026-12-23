@@ -13,7 +13,6 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import (
     applications,
     auth,
-    billing,
     health,
     jobs,
     notifications,
@@ -96,7 +95,6 @@ app.include_router(jobs.router, prefix=prefix)
 app.include_router(applications.router, prefix=prefix)
 app.include_router(notifications.router, prefix=prefix)
 app.include_router(settings_route.router, prefix=prefix)
-app.include_router(billing.router, prefix=prefix)
 
 # Serve pure HTML/CSS/JS frontend from ../web when present (single-server local mode)
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
