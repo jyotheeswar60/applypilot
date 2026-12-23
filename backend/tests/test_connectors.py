@@ -149,6 +149,25 @@ def test_walkins_monthly_filter_and_daily_check(client, monkeypatch) -> None:
     assert body["walk_ins"][0]["venue"] == "Manyata Tech Park, Block B"
     assert len(body["platform_links"]) == 4
 
+    # Filtering by both job title (query) and location narrows results and updates platform links
+    wi_title_hit = client.get(
+        "/api/v1/jobs/walk-ins?location=Bengaluru&query=Software+Engineer&days=30",
+        headers={"Authorization": auth},
+    )
+    assert wi_title_hit.status_code == 200
+    hit_body = wi_title_hit.json()
+    assert hit_body["query"] == "Software Engineer"
+    assert hit_body["total_walkins"] == 1
+    assert "Software+Engineer" in hit_body["platform_links"][0]["url"]
+    assert "Software+Engineer" in hit_body["platform_links"][1]["url"]
+
+    wi_title_miss = client.get(
+        "/api/v1/jobs/walk-ins?location=Bengaluru&query=QA+Engineer&days=30",
+        headers={"Authorization": auth},
+    )
+    assert wi_title_miss.status_code == 200
+    assert wi_title_miss.json()["total_walkins"] == 0
+
     # Daily check endpoint works cleanly without hitting external network
     monkeypatch.setattr(
         "app.agents.job_discovery.JobDiscoveryAgent.search_and_store",

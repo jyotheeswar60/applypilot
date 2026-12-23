@@ -197,6 +197,7 @@
     if (path.startsWith("/jobs/walk-ins")) {
       return {
         location: "India",
+        query: "",
         days: 30,
         total_walkins: 0,
         walk_ins: [],
@@ -1647,15 +1648,16 @@
   }
 
   /* ---------------- Page 3b: Walk-In Drives (Last 30 Days) ---------------- */
-  async function renderWalkIns(root, flash = "", locVal = "Bengaluru", daysVal = 30) {
+  async function renderWalkIns(root, flash = "", locVal = "Bengaluru", daysVal = 30, titleVal = "") {
     const qs = new URLSearchParams({ location: locVal, days: String(daysVal) });
+    if (titleVal.trim()) qs.set("query", titleVal.trim());
     const data = await api(`/jobs/walk-ins?${qs.toString()}`);
 
     root.innerHTML = `
       <div class="page-head">
         <div>
           <h1>Walk-In Drives (Monthly)</h1>
-          <p>All walk-in interview drives detected in your selected location for the past ${data.days} days, plus 30-day links across Indian job boards.</p>
+          <p>Search walk-in interview drives by <strong>job title</strong> and <strong>location</strong> for the past ${data.days} days, plus 30-day links across Indian job boards.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="wi-daily-btn" class="btn btn-secondary">🔄 Run Daily Check</button>
@@ -1668,7 +1670,17 @@
         <!-- Filter Bar -->
         <form id="wi-filter-form" class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:16px;">
           <div style="flex:1;min-width:200px;">
-            <label class="field-label">City / Location</label>
+            <label class="field-label" for="wi-title">Job Title / Role</label>
+            <input id="wi-title" class="input" list="walkin-roles" value="${esc(titleVal)}" placeholder="Python Developer, QA, Data Analyst..." />
+            <datalist id="walkin-roles">
+              <option value="Software Engineer"></option><option value="Python Developer"></option><option value="Java Developer"></option>
+              <option value="Full Stack Developer"></option><option value="Frontend Developer"></option><option value="Backend Developer"></option>
+              <option value="Data Analyst"></option><option value="QA Engineer"></option><option value="DevOps Engineer"></option>
+              <option value="Support Engineer"></option><option value="Business Analyst"></option><option value="Intern"></option>
+            </datalist>
+          </div>
+          <div style="flex:1;min-width:190px;">
+            <label class="field-label" for="wi-loc">City / Location</label>
             <input id="wi-loc" class="input" list="india-cities" value="${esc(locVal)}" placeholder="Bengaluru, Hyderabad, Chennai..." />
             <datalist id="india-cities">
               <option value="Bengaluru"></option><option value="Hyderabad"></option><option value="Pune"></option>
@@ -1677,7 +1689,7 @@
             </datalist>
           </div>
           <div>
-            <label class="field-label">Time Window</label>
+            <label class="field-label" for="wi-days">Time Window</label>
             <select id="wi-days" class="input" style="width:auto;">
               <option value="7" ${Number(daysVal) === 7 ? "selected" : ""}>Last 7 Days</option>
               <option value="15" ${Number(daysVal) === 15 ? "selected" : ""}>Last 15 Days</option>
@@ -1692,17 +1704,47 @@
         <form id="wi-add-form" class="card stack hidden">
           <h3>Save a Walk-In Interview Drive</h3>
           <div class="grid-3">
-            <input id="wa-title" class="input" required placeholder="Role Title" />
-            <input id="wa-comp" class="input" required placeholder="Company Name" />
-            <input id="wa-loc" class="input" required placeholder="City" value="${esc(locVal)}" />
-            <input id="wa-venue" class="input" placeholder="Venue / Office Address" />
-            <input id="wa-date" type="date" class="input" />
-            <input id="wa-time" class="input" placeholder="Timing (e.g. 9:30 AM – 2:00 PM)" />
-            <input id="wa-sal" class="input" placeholder="Salary (e.g. 4–8 LPA)" />
-            <input id="wa-exp" class="input" placeholder="Experience (e.g. 0–2 yrs)" />
-            <input id="wa-url" type="url" class="input" required placeholder="Source / Registration URL (https://...)" />
+            <div>
+              <label class="field-label" for="wa-title">Job Title *</label>
+              <input id="wa-title" class="input" list="walkin-roles" required value="${esc(titleVal)}" placeholder="e.g. Software Engineer" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-comp">Company Name *</label>
+              <input id="wa-comp" class="input" required placeholder="e.g. Infosys" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-loc">Location / City *</label>
+              <input id="wa-loc" class="input" list="india-cities" required value="${esc(locVal)}" placeholder="e.g. Bengaluru" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-venue">Venue / Office Address</label>
+              <input id="wa-venue" class="input" placeholder="Building, tech park, landmark" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-date">Walk-In Date</label>
+              <input id="wa-date" type="date" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-time">Timing</label>
+              <input id="wa-time" class="input" placeholder="e.g. 9:30 AM – 2:00 PM" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-sal">Salary Package</label>
+              <input id="wa-sal" class="input" placeholder="e.g. 4–8 LPA" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-exp">Experience</label>
+              <input id="wa-exp" class="input" placeholder="e.g. 0–2 yrs" />
+            </div>
+            <div>
+              <label class="field-label" for="wa-url">Source / Registration URL *</label>
+              <input id="wa-url" type="url" class="input" required placeholder="https://..." />
+            </div>
           </div>
-          <textarea id="wa-desc" rows="2" class="input" placeholder="Eligibility, documents to carry, interview rounds..."></textarea>
+          <div>
+            <label class="field-label" for="wa-desc">Eligibility &amp; Interview Details</label>
+            <textarea id="wa-desc" rows="2" class="input" placeholder="Eligibility, documents to carry, interview rounds..."></textarea>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
             <button type="button" id="wa-cancel" class="btn btn-secondary">Cancel</button>
             <button type="submit" class="btn btn-primary">Save &amp; Match Walk-In</button>
@@ -1711,7 +1753,7 @@
 
         <!-- Direct 30-Day Platform Walk-In Links -->
         <div class="card">
-          <h3 style="font-size:15px;margin-bottom:4px;">All Walk-In Listings in ${esc(data.location)} (Past ${data.days} Days)</h3>
+          <h3 style="font-size:15px;margin-bottom:4px;">All ${data.query ? `${esc(data.query)} ` : ""}Walk-In Listings in ${esc(data.location)} (Past ${data.days} Days)</h3>
           <p style="font-size:12px;color:#64748b;margin-bottom:12px;">${esc(data.note)}</p>
           <div class="grid-2">
             ${(data.platform_links || [])
@@ -1728,10 +1770,10 @@
 
         <!-- Saved / Discovered Walk-Ins List -->
         <div class="stack">
-          <h3 style="font-size:16px;">Tracked Walk-In Drives (${data.total_walkins})</h3>
+          <h3 style="font-size:16px;">Tracked Walk-In Drives (${data.total_walkins})${data.query ? ` — "${esc(data.query)}"` : ""} in ${esc(data.location)}</h3>
           ${
             data.walk_ins.length === 0
-              ? `<div class="card" style="text-align:center;color:#64748b;padding:34px;">No walk-in drives saved in <strong>${esc(data.location)}</strong> for the last ${data.days} days yet. Click <strong>Run Daily Check</strong> or open one of the 30-day links above and click <strong>Add Walk-In Drive</strong>!</div>`
+              ? `<div class="card" style="text-align:center;color:#64748b;padding:34px;">No walk-in drives saved${data.query ? ` for <strong>${esc(data.query)}</strong>` : ""} in <strong>${esc(data.location)}</strong> for the last ${data.days} days yet. Click <strong>Run Daily Check</strong> or open one of the 30-day links above and click <strong>Add Walk-In Drive</strong>!</div>`
               : data.walk_ins
                   .map(
                     (w) => `<div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;">
@@ -1741,8 +1783,8 @@
                           <span class="badge badge-interview_invitation">Walk-In</span>
                           ${badgeHtml(w.source)}
                         </div>
-                        <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;">${esc(w.company)} · ${esc(w.location)}${w.salary ? ` · <span style="color:#059669;">${esc(w.salary)}</span>` : ""}</p>
-                        ${w.venue || w.walkin_date || w.walkin_time ? `<p style="font-size:12px;color:#4338ca;margin-top:4px;"><strong>Details:</strong> ${esc([w.walkin_date, w.walkin_time, w.venue].filter(Boolean).join(" · "))}</p>` : ""}
+                        <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;"><strong>Company:</strong> ${esc(w.company)} · <strong>Location:</strong> ${esc(w.location)}${w.salary ? ` · <span style="color:#059669;">${esc(w.salary)}</span>` : ""}</p>
+                        ${w.venue || w.walkin_date || w.walkin_time ? `<p style="font-size:12px;color:#4338ca;margin-top:4px;"><strong>Drive Details:</strong> ${esc([w.walkin_date, w.walkin_time, w.venue].filter(Boolean).join(" · "))}</p>` : ""}
                         <p style="font-size:12px;color:#64748b;margin-top:6px;">${esc((w.description || "").slice(0, 260))}</p>
                       </div>
                       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
@@ -1765,7 +1807,13 @@
 
     $("#wi-filter-form").onsubmit = (e) => {
       e.preventDefault();
-      renderWalkIns(root, "", $("#wi-loc").value.trim() || "India", Number($("#wi-days").value));
+      renderWalkIns(
+        root,
+        "",
+        $("#wi-loc").value.trim() || "India",
+        Number($("#wi-days").value),
+        $("#wi-title").value.trim()
+      );
     };
 
     $("#wi-daily-btn").onclick = async () => {
@@ -1774,7 +1822,13 @@
       btn.textContent = "Checking...";
       try {
         const res = await api("/jobs/daily-check", { method: "POST" });
-        renderWalkIns(root, alertHtml("success", res.message), $("#wi-loc").value.trim() || "India", Number($("#wi-days").value));
+        renderWalkIns(
+          root,
+          alertHtml("success", res.message),
+          $("#wi-loc").value.trim() || "India",
+          Number($("#wi-days").value),
+          $("#wi-title").value.trim()
+        );
       } catch (err) {
         btn.disabled = false;
         btn.textContent = "🔄 Run Daily Check";
@@ -1800,7 +1854,13 @@
             description: $("#wa-desc").value.trim(),
           }),
         });
-        renderWalkIns(root, alertHtml("success", "Walk-in drive saved and matched!"), $("#wa-loc").value.trim(), Number($("#wi-days").value));
+        renderWalkIns(
+          root,
+          alertHtml("success", "Walk-in drive saved and matched!"),
+          $("#wa-loc").value.trim(),
+          Number($("#wi-days").value),
+          $("#wi-title").value.trim()
+        );
       } catch (err) {
         $("#wi-msg").innerHTML = alertHtml("error", err.message);
       }

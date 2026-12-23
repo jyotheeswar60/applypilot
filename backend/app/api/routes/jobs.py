@@ -312,30 +312,39 @@ def _is_walkin_job(job: Job) -> bool:
     return any(kw in blob for kw in _WALKIN_KEYWORDS)
 
 
-def _walkin_discovery_links(location: str) -> list[dict]:
+def _walkin_discovery_links(location: str, query: str = "") -> list[dict]:
     loc_clean = (location or "India").strip()
+    role_clean = (query or "").strip()
     slug_loc = "-".join(loc_clean.lower().split())
     q_loc = quote_plus(loc_clean)
+    naukri_url = (
+        f"https://www.naukri.com/walkin-jobs-in-{slug_loc}?k={quote_plus(role_clean)}&jobAge=30"
+        if role_clean
+        else f"https://www.naukri.com/walkin-jobs-in-{slug_loc}?jobAge=30"
+    )
+    kw_text = f"{role_clean} walk in".strip() if role_clean else "walk in"
+    li_kw = f"{role_clean} walk-in".strip() if role_clean else "walk-in"
+    role_note = f" for '{role_clean}'" if role_clean else ""
     return [
         {
             "platform": "Naukri Walk-In Drives",
-            "url": f"https://www.naukri.com/walkin-jobs-in-{slug_loc}?jobAge=30",
-            "note": "Filtered to last 30 days on Naukri.",
+            "url": naukri_url,
+            "note": f"Filtered{role_note} in {loc_clean} (last 30 days) on Naukri.",
         },
         {
             "platform": "Indeed Walk-In Jobs",
-            "url": f"https://in.indeed.com/jobs?q=walk+in&l={q_loc}&fromage=30",
-            "note": "Filtered to last 30 days on Indeed India.",
+            "url": f"https://in.indeed.com/jobs?q={quote_plus(kw_text)}&l={q_loc}&fromage=30",
+            "note": f"Filtered{role_note} in {loc_clean} (last 30 days) on Indeed India.",
         },
         {
             "platform": "LinkedIn Walk-In Posts",
-            "url": f"https://www.linkedin.com/jobs/search/?keywords=walk-in&location={q_loc}&f_TPR=r2592000",
-            "note": "Filtered to past month on LinkedIn.",
+            "url": f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(li_kw)}&location={q_loc}&f_TPR=r2592000",
+            "note": f"Filtered{role_note} in {loc_clean} (past month) on LinkedIn.",
         },
         {
             "platform": "Freshersworld Walk-Ins",
             "url": f"https://www.freshersworld.com/jobs/jobsearch/walkin-jobs-in-{slug_loc}",
-            "note": "Freshers & experienced walk-in drives across India.",
+            "note": f"Freshers & experienced walk-in drives in {loc_clean}.",
         },
     ]
 
@@ -343,12 +352,14 @@ def _walkin_discovery_links(location: str) -> list[dict]:
 @router.get("/walk-ins")
 def list_walkin_jobs(
     location: str = Query(default="India", max_length=150),
+    query: str = Query(default="", max_length=120),
     days: int = Query(default=30, ge=1, le=90),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """List all discovered & saved walk-in interview drives in the selected location for the past month."""
+    """List all discovered & saved walk-in interview drives matching job title and location for the past month."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    role_filter = query.strip().lower()
     jobs = db.query(Job).filter(Job.is_active.is_(True)).order_by(Job.created_at.desc()).all()
 
     matched_walkins: list[dict] = []
@@ -357,6 +368,10 @@ def list_walkin_jobs(
             continue
         if not location_matches(location, job.location):
             continue
+        if role_filter:
+            haystack = f"{job.title} {job.company} {job.description}".lower()
+            if role_filter not in haystack:
+                continue
         ref_dt = job.posted_at or job.created_at
         if ref_dt is not None:
             if ref_dt.tzinfo is None:
@@ -393,10 +408,11 @@ def list_walkin_jobs(
 
     return {
         "location": location,
+        "query": query.strip(),
         "days": days,
         "total_walkins": len(matched_walkins),
         "walk_ins": matched_walkins,
-        "platform_links": _walkin_discovery_links(location),
+        "platform_links": _walkin_discovery_links(location, query=query),
         "note": (
             "Includes all walk-in drives found across your connected company platforms/feeds "
             "plus any walk-ins you added manually. Use the platform links for live Naukri, Indeed, "
