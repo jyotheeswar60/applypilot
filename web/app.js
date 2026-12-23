@@ -42,17 +42,17 @@
     return {
       user: { id: "preview-user", name: "Preview User", email: "demo@applypilot.online" },
       profile: {
-        full_name: "Preview User",
-        email: "demo@applypilot.online",
-        phone: "+91 98765 43210",
-        current_city: "Bengaluru",
-        summary: "Software engineer exploring backend and full-stack roles in India.",
-        experience_level: "mid",
-        total_experience_years: 3,
-        notice_period: "30 days",
-        expected_salary_lpa: "18",
+        full_name: "",
+        email: "",
+        phone: "",
+        current_city: "",
+        summary: "",
+        experience_level: "",
+        total_experience_years: null,
+        notice_period: "",
+        expected_salary_lpa: "",
         willing_to_relocate: true,
-        skills: { technical: ["Python", "SQL", "FastAPI", "JavaScript", "Git"], soft: ["Communication", "Problem Solving"] },
+        skills: { technical: [], soft: [] },
       },
       preferences: {
         preferred_roles: ["Backend Engineer", "Python Developer"],
@@ -965,7 +965,7 @@
             <div class="grid-3">
               <div><label class="field-label">Full Name</label><input id="p-name" class="input" value="${esc(p.full_name)}" /></div>
               <div><label class="field-label">Email</label><input id="p-email" type="email" class="input" value="${esc(p.email)}" /></div>
-              <div><label class="field-label">Phone</label><input id="p-phone" class="input" value="${esc(p.phone)}" /></div>
+              <div><label class="field-label">Phone</label><input id="p-phone" type="tel" maxlength="20" class="input" placeholder="+91 XXXXX XXXXX" value="${esc(p.phone)}" /></div>
               <div><label class="field-label">Current City</label><input id="p-city" class="input" placeholder="Bengaluru" value="${esc(p.current_city)}" /></div>
               <div><label class="field-label">Experience Level</label>
                 <select id="p-level" class="input">
@@ -2138,6 +2138,9 @@
 
   async function init() {
     bindShellEvents();
+    if (state.token === "preview-token") {
+      setToken(null);
+    }
     if (!state.token) {
       showView("landing");
       return;
