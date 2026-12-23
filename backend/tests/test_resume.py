@@ -95,3 +95,43 @@ def test_delete_resume_and_user_isolation(client: TestClient) -> None:
     assert len(remaining) == 1
     assert remaining[0]["id"] == id1
     assert remaining[0]["is_primary"] is True
+
+
+def test_resume_maker_all_five_templates_pdf_and_docx(client: TestClient) -> None:
+    _, auth = register_and_auth(client, name="Maker User", email="maker@example.com")
+    tpls = client.get("/api/v1/resume/templates")
+    assert tpls.status_code == 200
+    template_list = tpls.json()["templates"]
+    assert len(template_list) == 5
+
+    sample_data = {
+        "full_name": "Kiran Rao",
+        "email": "kiran@example.com",
+        "phone": "+91 90000 11111",
+        "current_city": "Hyderabad",
+        "summary": "Full-stack engineer focused on Python APIs and modern web applications.",
+        "skills": {"technical": ["Python", "FastAPI", "PostgreSQL", "Docker"], "soft": ["Teamwork"]},
+        "experience": [{"title": "Software Engineer", "company": "Acme Corp", "start_date": "2023", "end_date": "Present", "description": "Built REST APIs."}],
+        "projects": [{"name": "ApplyPilot", "technologies": ["Python", "JS"], "description": "Job automation tool."}],
+        "education": [{"degree": "B.Tech CSE", "institution": "JNTU", "end_year": "2023", "grade": "8.6 CGPA"}],
+        "certifications": ["AWS Cloud Practitioner"],
+        "achievements": ["Hackathon Finalist"],
+    }
+
+    for tpl in template_list:
+        tid = tpl["id"]
+        pdf = client.post(
+            "/api/v1/resume/build",
+            headers={"Authorization": auth},
+            json={"template": tid, "format": "pdf", "resume_data": sample_data},
+        )
+        assert pdf.status_code == 200, f"PDF failed for {tid}: {pdf.text}"
+        assert pdf.content.startswith(b"%PDF")
+
+        docx = client.post(
+            "/api/v1/resume/build",
+            headers={"Authorization": auth},
+            json={"template": tid, "format": "docx", "resume_data": sample_data},
+        )
+        assert docx.status_code == 200, f"DOCX failed for {tid}: {docx.text}"
+        assert docx.content.startswith(b"PK\x03\x04")

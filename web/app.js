@@ -167,6 +167,17 @@
       saveDemo(d);
       return { message: "Resume deleted." };
     }
+    if (path === "/resume/templates") {
+      return {
+        templates: [
+          { id: "modern_indigo", name: "Modern Executive", tagline: "Bold indigo header band", best_for: "Software & Product", accent: "#312E81" },
+          { id: "classic_ats", name: "Classic ATS", tagline: "Minimal monochrome layout", best_for: "MNCs & Finance", accent: "#111827" },
+          { id: "minimal_slate", name: "Minimal Slate", tagline: "Airy teal-accented layout", best_for: "Startups & Remote", accent: "#0F766E" },
+          { id: "two_column_pro", name: "Two-Column Pro", tagline: "Dark sidebar + main column", best_for: "Portfolios & Email", accent: "#1E293B" },
+          { id: "fresher_campus", name: "Fresher & Campus", tagline: "Education & projects first", best_for: "Graduates & Interns", accent: "#047857" },
+        ],
+      };
+    }
     if (path === "/resume/list") return d.resumes;
     if (path === "/preferences") {
       if (method === "PUT") { Object.assign(d.preferences, body); saveDemo(d); }
@@ -715,6 +726,7 @@
     try {
       if (route === "overview") await renderOverview(root);
       else if (route === "profile") await renderProfile(root);
+      else if (route === "resumemaker") await renderResumeMaker(root);
       else if (route === "jobs") await renderJobs(root);
       else if (route === "walkins") await renderWalkIns(root);
       else if (route === "approvals") await renderApprovals(root);
@@ -1104,6 +1116,312 @@
         $("#prof-msg").innerHTML = alertHtml("error", err.message);
       }
     };
+  }
+
+  /* ---------------- Page 2b: Resume Maker (5 Live Templates) ---------------- */
+  async function renderResumeMaker(root, flash = "") {
+    const [profile, tplRes] = await Promise.all([
+      api("/resume/profile").catch(() => ({})),
+      api("/resume/templates").catch(() => ({
+        templates: [
+          { id: "modern_indigo", name: "Modern Executive", tagline: "Bold indigo header band", best_for: "Software & Product", accent: "#312E81" },
+          { id: "classic_ats", name: "Classic ATS", tagline: "Minimal monochrome layout", best_for: "MNCs & Finance", accent: "#111827" },
+          { id: "minimal_slate", name: "Minimal Slate", tagline: "Airy teal-accented layout", best_for: "Startups & Remote", accent: "#0F766E" },
+          { id: "two_column_pro", name: "Two-Column Pro", tagline: "Dark sidebar + main column", best_for: "Portfolios & Email", accent: "#1E293B" },
+          { id: "fresher_campus", name: "Fresher & Campus", tagline: "Education & projects first", best_for: "Graduates & Interns", accent: "#047857" },
+        ],
+      })),
+    ]);
+    const templates = tplRes.templates || [];
+    let activeTpl = "modern_indigo";
+    const draft = {
+      full_name: profile.full_name || state.user?.name || "",
+      email: profile.email || state.user?.email || "",
+      phone: profile.phone || "",
+      current_city: profile.current_city || "",
+      summary: profile.summary || "",
+      skills: {
+        technical: [...(profile.skills?.technical || [])],
+        soft: [...(profile.skills?.soft || [])],
+      },
+      experience: JSON.parse(JSON.stringify(profile.experience || [])),
+      projects: JSON.parse(JSON.stringify(profile.projects || [])),
+      education: JSON.parse(JSON.stringify(profile.education || [])),
+      certifications: [...(profile.certifications || [])],
+      achievements: [...(profile.achievements || [])],
+    };
+
+    const renderSheet = () => {
+      const box = $("#rm-sheet");
+      if (!box) return;
+      const contact = [draft.email, draft.phone, draft.current_city].filter(Boolean).join(" · ");
+      const expHtml = draft.experience.length
+        ? `<h4>Experience</h4>${draft.experience
+            .map((e) => `<div style="margin-bottom:6px;"><strong>${esc(e.title || "Role")}</strong>${e.company ? ` — ${esc(e.company)}` : ""}${e.start_date || e.end_date ? ` <span style="color:#64748b;">(${esc([e.start_date, e.end_date].filter(Boolean).join(" - "))})</span>` : ""}${e.description ? `<p>${esc(e.description)}</p>` : ""}</div>`)
+            .join("")}`
+        : "";
+      const projHtml = draft.projects.length
+        ? `<h4>Projects</h4>${draft.projects
+            .map((p) => `<div style="margin-bottom:6px;"><strong>${esc(p.name || "Project")}</strong>${p.technologies?.length ? ` <span style="color:#64748b;">[${esc(p.technologies.join(", "))}]</span>` : ""}${p.description ? `<p>${esc(p.description)}</p>` : ""}</div>`)
+            .join("")}`
+        : "";
+      const eduHtml = draft.education.length
+        ? `<h4>Education</h4>${draft.education
+            .map((e) => `<p><strong>${esc(e.degree || "Degree")}</strong>${e.institution ? `, ${esc(e.institution)}` : ""}${e.end_year ? ` (${esc(e.end_year)})` : ""}${e.grade ? ` — ${esc(e.grade)}` : ""}</p>`)
+            .join("")}`
+        : "";
+      const skillsHtml =
+        draft.skills.technical.length || draft.skills.soft.length
+          ? `<h4>Skills</h4>${draft.skills.technical.length ? `<p><strong>Technical:</strong> ${esc(draft.skills.technical.join(", "))}</p>` : ""}${draft.skills.soft.length ? `<p><strong>Soft:</strong> ${esc(draft.skills.soft.join(", "))}</p>` : ""}`
+          : "";
+      const certHtml = draft.certifications.length
+        ? `<h4>Certifications</h4><ul>${draft.certifications.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`
+        : "";
+      const achHtml = draft.achievements.length
+        ? `<h4>Achievements</h4><ul>${draft.achievements.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const sumHtml = draft.summary ? `<h4>Professional Summary</h4><p>${esc(draft.summary)}</p>` : "";
+
+      box.className = `rm-sheet rm-tpl-${activeTpl}`;
+      if (activeTpl === "two_column_pro") {
+        box.innerHTML = `
+          <div class="rm-side">
+            <h2>${esc(draft.full_name || "Your Name")}</h2>
+            ${[draft.email, draft.phone, draft.current_city].filter(Boolean).map((x) => `<p style="font-size:10px;opacity:0.9;">${esc(x)}</p>`).join("")}
+            ${draft.skills.technical.length ? `<h4>Technical Skills</h4><ul>${draft.skills.technical.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
+            ${draft.skills.soft.length ? `<h4>Soft Skills</h4><ul>${draft.skills.soft.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
+            ${draft.certifications.length ? `<h4>Certifications</h4><ul>${draft.certifications.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}
+          </div>
+          <div class="rm-main">${sumHtml}${expHtml}${projHtml}${eduHtml}${achHtml}</div>
+        `;
+      } else {
+        const bodyOrder =
+          activeTpl === "fresher_campus"
+            ? `${sumHtml}${eduHtml}${projHtml}${skillsHtml}${expHtml}${certHtml}${achHtml}`
+            : `${sumHtml}${skillsHtml}${expHtml}${projHtml}${eduHtml}${certHtml}${achHtml}`;
+        box.innerHTML = `
+          <div class="rm-hdr">
+            <h2 style="font-size:20px;font-weight:800;margin:0;">${esc(draft.full_name || "Your Name")}</h2>
+            ${contact ? `<small style="font-size:10.5px;opacity:0.9;">${esc(contact)}</small>` : ""}
+          </div>
+          <div class="rm-body">${bodyOrder}</div>
+        `;
+      }
+    };
+
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Resume Maker</h1>
+          <p>Choose from 5 ATS-friendly templates, edit live side-by-side, and export crisp PDF or DOCX resumes.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="rm-save-prof" class="btn btn-secondary btn-sm">💾 Save to Profile</button>
+          <button id="rm-dl-docx" class="btn btn-secondary btn-sm">⬇ Download DOCX</button>
+          <button id="rm-dl-pdf" class="btn btn-primary btn-sm">⬇ Download PDF</button>
+        </div>
+      </div>
+      <div id="rm-msg">${flash}</div>
+
+      <div class="section-gap">
+        <!-- 5 Template Picker -->
+        <div class="card">
+          <label class="field-label" style="margin-bottom:8px;">Select Resume Template (5 Designs)</label>
+          <div class="tpl-grid">
+            ${templates
+              .map(
+                (t) => `<button type="button" class="tpl-card ${t.id === activeTpl ? "active" : ""}" data-tpl="${esc(t.id)}">
+                  <div class="tpl-swatch" style="background:${esc(t.accent)};"></div>
+                  <strong>${esc(t.name)}</strong>
+                  <small>${esc(t.best_for)}</small>
+                </button>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <!-- Split Editor + Live Preview -->
+        <div class="rm-layout">
+          <div class="stack">
+            <div class="card stack">
+              <h3>Header &amp; Summary</h3>
+              <div class="grid-2">
+                <div><label class="field-label">Full Name</label><input id="rm-name" class="input" value="${esc(draft.full_name)}" /></div>
+                <div><label class="field-label">Email</label><input id="rm-email" class="input" value="${esc(draft.email)}" /></div>
+                <div><label class="field-label">Phone</label><input id="rm-phone" type="tel" class="input" placeholder="+91 XXXXX XXXXX" value="${esc(draft.phone)}" /></div>
+                <div><label class="field-label">City</label><input id="rm-city" class="input" placeholder="Bengaluru" value="${esc(draft.current_city)}" /></div>
+              </div>
+              <div><label class="field-label">Professional Summary</label><textarea id="rm-summary" rows="3" class="input" placeholder="Concise 2–3 line summary...">${esc(draft.summary)}</textarea></div>
+              <div><label class="field-label">Technical Skills (comma-separated)</label><input id="rm-tech" class="input" placeholder="Python, SQL, React, Docker" value="${esc(draft.skills.technical.join(", "))}" /></div>
+              <div><label class="field-label">Soft Skills (comma-separated)</label><input id="rm-soft" class="input" placeholder="Communication, Leadership" value="${esc(draft.skills.soft.join(", "))}" /></div>
+            </div>
+
+            <div class="card stack">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><h3>Experience</h3><button type="button" id="rm-add-exp" class="btn btn-secondary btn-sm">＋ Add Role</button></div>
+              <div id="rm-exp-list" class="stack"></div>
+            </div>
+
+            <div class="card stack">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><h3>Projects</h3><button type="button" id="rm-add-proj" class="btn btn-secondary btn-sm">＋ Add Project</button></div>
+              <div id="rm-proj-list" class="stack"></div>
+            </div>
+
+            <div class="card stack">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><h3>Education</h3><button type="button" id="rm-add-edu" class="btn btn-secondary btn-sm">＋ Add Education</button></div>
+              <div id="rm-edu-list" class="stack"></div>
+            </div>
+
+            <div class="card stack">
+              <h3>Certifications &amp; Achievements</h3>
+              <div><label class="field-label">Certifications (one per line)</label><textarea id="rm-certs" rows="2" class="input" placeholder="AWS Cloud Practitioner">${esc(draft.certifications.join("\n"))}</textarea></div>
+              <div><label class="field-label">Achievements (one per line)</label><textarea id="rm-achs" rows="2" class="input" placeholder="Winner, Smart India Hackathon">${esc(draft.achievements.join("\n"))}</textarea></div>
+            </div>
+          </div>
+
+          <div class="rm-preview-wrap">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;">
+              <span>Live A4 Preview</span>
+              <span id="rm-tpl-label">Modern Executive</span>
+            </div>
+            <div id="rm-sheet" class="rm-sheet rm-tpl-modern_indigo"></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const renderDynamicLists = () => {
+      $("#rm-exp-list").innerHTML = draft.experience
+        .map(
+          (e, i) => `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;" class="stack">
+            <div class="grid-2">
+              <input class="input" placeholder="Job Title" data-exp-f="title" data-i="${i}" value="${esc(e.title)}" />
+              <input class="input" placeholder="Company" data-exp-f="company" data-i="${i}" value="${esc(e.company)}" />
+              <input class="input" placeholder="Start (e.g. Jan 2023)" data-exp-f="start_date" data-i="${i}" value="${esc(e.start_date)}" />
+              <input class="input" placeholder="End (e.g. Present)" data-exp-f="end_date" data-i="${i}" value="${esc(e.end_date)}" />
+            </div>
+            <textarea rows="2" class="input" placeholder="Key impact & responsibilities..." data-exp-f="description" data-i="${i}">${esc(e.description)}</textarea>
+            <div style="text-align:right;"><button type="button" class="btn btn-danger btn-sm" data-rm-exp="${i}">Remove</button></div>
+          </div>`
+        )
+        .join("") || `<small style="color:#64748b;">No experience added yet.</small>`;
+
+      $("#rm-proj-list").innerHTML = draft.projects
+        .map(
+          (p, i) => `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;" class="stack">
+            <div class="grid-2">
+              <input class="input" placeholder="Project Name" data-proj-f="name" data-i="${i}" value="${esc(p.name)}" />
+              <input class="input" placeholder="Tech (comma-separated)" data-proj-f="technologies" data-i="${i}" value="${esc((p.technologies || []).join(", "))}" />
+            </div>
+            <textarea rows="2" class="input" placeholder="What you built & results..." data-proj-f="description" data-i="${i}">${esc(p.description)}</textarea>
+            <div style="text-align:right;"><button type="button" class="btn btn-danger btn-sm" data-rm-proj="${i}">Remove</button></div>
+          </div>`
+        )
+        .join("") || `<small style="color:#64748b;">No projects added yet.</small>`;
+
+      $("#rm-edu-list").innerHTML = draft.education
+        .map(
+          (e, i) => `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;" class="stack">
+            <div class="grid-2">
+              <input class="input" placeholder="Degree (e.g. B.Tech CSE)" data-edu-f="degree" data-i="${i}" value="${esc(e.degree)}" />
+              <input class="input" placeholder="Institution" data-edu-f="institution" data-i="${i}" value="${esc(e.institution)}" />
+              <input class="input" placeholder="Graduation Year" data-edu-f="end_year" data-i="${i}" value="${esc(e.end_year)}" />
+              <input class="input" placeholder="CGPA / %" data-edu-f="grade" data-i="${i}" value="${esc(e.grade)}" />
+            </div>
+            <div style="text-align:right;"><button type="button" class="btn btn-danger btn-sm" data-rm-edu="${i}">Remove</button></div>
+          </div>`
+        )
+        .join("") || `<small style="color:#64748b;">No education added yet.</small>`;
+
+      root.querySelectorAll("[data-exp-f]").forEach((el) => {
+        el.oninput = () => { draft.experience[el.dataset.i][el.dataset.expF] = el.value; renderSheet(); };
+      });
+      root.querySelectorAll("[data-proj-f]").forEach((el) => {
+        el.oninput = () => {
+          const f = el.dataset.projF;
+          draft.projects[el.dataset.i][f] = f === "technologies" ? el.value.split(",").map((s) => s.trim()).filter(Boolean) : el.value;
+          renderSheet();
+        };
+      });
+      root.querySelectorAll("[data-edu-f]").forEach((el) => {
+        el.oninput = () => { draft.education[el.dataset.i][el.dataset.eduF] = el.value; renderSheet(); };
+      });
+      root.querySelectorAll("[data-rm-exp]").forEach((b) => { b.onclick = () => { draft.experience.splice(Number(b.dataset.rmExp), 1); renderDynamicLists(); renderSheet(); }; });
+      root.querySelectorAll("[data-rm-proj]").forEach((b) => { b.onclick = () => { draft.projects.splice(Number(b.dataset.rmProj), 1); renderDynamicLists(); renderSheet(); }; });
+      root.querySelectorAll("[data-rm-edu]").forEach((b) => { b.onclick = () => { draft.education.splice(Number(b.dataset.rmEdu), 1); renderDynamicLists(); renderSheet(); }; });
+    };
+
+    // Wire template picker
+    root.querySelectorAll("[data-tpl]").forEach((btn) => {
+      btn.onclick = () => {
+        activeTpl = btn.dataset.tpl;
+        root.querySelectorAll("[data-tpl]").forEach((c) => c.classList.toggle("active", c.dataset.tpl === activeTpl));
+        const found = templates.find((t) => t.id === activeTpl);
+        $("#rm-tpl-label").textContent = found ? found.name : activeTpl;
+        renderSheet();
+      };
+    });
+
+    // Wire top inputs live
+    [["rm-name", "full_name"], ["rm-email", "email"], ["rm-phone", "phone"], ["rm-city", "current_city"], ["rm-summary", "summary"]].forEach(([id, key]) => {
+      $(`#${id}`).oninput = (e) => { draft[key] = e.target.value; renderSheet(); };
+    });
+    $("#rm-tech").oninput = (e) => { draft.skills.technical = e.target.value.split(",").map((s) => s.trim()).filter(Boolean); renderSheet(); };
+    $("#rm-soft").oninput = (e) => { draft.skills.soft = e.target.value.split(",").map((s) => s.trim()).filter(Boolean); renderSheet(); };
+    $("#rm-certs").oninput = (e) => { draft.certifications = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean); renderSheet(); };
+    $("#rm-achs").oninput = (e) => { draft.achievements = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean); renderSheet(); };
+
+    $("#rm-add-exp").onclick = () => { draft.experience.push({ title: "", company: "", start_date: "", end_date: "", description: "" }); renderDynamicLists(); renderSheet(); };
+    $("#rm-add-proj").onclick = () => { draft.projects.push({ name: "", technologies: [], description: "" }); renderDynamicLists(); renderSheet(); };
+    $("#rm-add-edu").onclick = () => { draft.education.push({ degree: "", institution: "", end_year: "", grade: "" }); renderDynamicLists(); renderSheet(); };
+
+    $("#rm-save-prof").onclick = async () => {
+      try {
+        await api("/resume/profile", { method: "PUT", body: JSON.stringify(draft) });
+        $("#rm-msg").innerHTML = alertHtml("success", "Resume details saved to your Candidate Profile!");
+      } catch (err) {
+        $("#rm-msg").innerHTML = alertHtml("error", err.message);
+      }
+    };
+
+    const doDownload = async (fmt) => {
+      if (state.previewMode) {
+        $("#rm-msg").innerHTML = alertHtml("info", "PDF/DOCX export requires your live backend connected.");
+        return;
+      }
+      const btn = fmt === "pdf" ? $("#rm-dl-pdf") : $("#rm-dl-docx");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/resume/build`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+          },
+          body: JSON.stringify({ template: activeTpl, format: fmt, resume_data: draft }),
+        });
+        if (!res.ok) throw new Error("Failed to generate resume file.");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const safe = (draft.full_name || "Resume").trim().replace(/\s+/g, "_");
+        a.href = url;
+        a.download = `${safe}_${activeTpl}.${fmt}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        $("#rm-msg").innerHTML = alertHtml("success", `Downloaded ${safe}_${activeTpl}.${fmt}!`);
+      } catch (err) {
+        $("#rm-msg").innerHTML = alertHtml("error", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    $("#rm-dl-pdf").onclick = () => doDownload("pdf");
+    $("#rm-dl-docx").onclick = () => doDownload("docx");
+
+    renderDynamicLists();
+    renderSheet();
   }
 
   /* ---------------- Page 3: Job Discovery ---------------- */

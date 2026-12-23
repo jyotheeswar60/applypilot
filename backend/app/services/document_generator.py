@@ -1,4 +1,4 @@
-"""ATS-friendly PDF (ReportLab) and DOCX (python-docx) resume and cover letter generators."""
+"""ATS-friendly PDF (ReportLab) and DOCX (python-docx) generators with 5 distinct templates."""
 
 from __future__ import annotations
 
@@ -6,257 +6,421 @@ import io
 from typing import Any
 from xml.sax.saxutils import escape
 
+RESUME_TEMPLATES: list[dict[str, str]] = [
+    {
+        "id": "modern_indigo",
+        "name": "Modern Executive",
+        "tagline": "Bold indigo header band with crisp section dividers.",
+        "best_for": "Software Engineers & Product Roles",
+        "accent": "#312E81",
+    },
+    {
+        "id": "classic_ats",
+        "name": "Classic ATS",
+        "tagline": "Ultra-clean single-column monochrome layout for strict ATS parsers.",
+        "best_for": "MNCs, Consulting & Banking",
+        "accent": "#111827",
+    },
+    {
+        "id": "minimal_slate",
+        "name": "Minimal Slate",
+        "tagline": "Airy typography with subtle slate accent bars and generous spacing.",
+        "best_for": "Startups, Design & Remote Roles",
+        "accent": "#0F766E",
+    },
+    {
+        "id": "two_column_pro",
+        "name": "Two-Column Pro",
+        "tagline": "Dark navy sidebar for contact & skills paired with a spacious main column.",
+        "best_for": "Direct Recruiter Emails & Portfolios",
+        "accent": "#1E293B",
+    },
+    {
+        "id": "fresher_campus",
+        "name": "Fresher & Campus",
+        "tagline": "Spotlights Education & Projects right at the top with clean teal accents.",
+        "best_for": "Graduates, Internships & Entry-Level",
+        "accent": "#047857",
+    },
+]
 
-def generate_resume_docx(resume_data: dict[str, Any]) -> bytes:
-    """Generate a clean, single-column ATS-friendly DOCX resume."""
+TEMPLATE_IDS = {t["id"] for t in RESUME_TEMPLATES}
+
+
+def _safe(val: Any) -> str:
+    return escape(str(val or ""))
+
+
+def _contact_line(data: dict[str, Any]) -> str:
+    parts = [data.get("email"), data.get("phone"), data.get("current_city")]
+    return "  |  ".join(str(p).strip() for p in parts if p and str(p).strip())
+
+
+def generate_resume_docx(resume_data: dict[str, Any], template: str = "modern_indigo") -> bytes:
+    """Generate a clean ATS-friendly DOCX resume styled for the selected template."""
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Inches, Pt, RGBColor
 
+    tpl = template if template in TEMPLATE_IDS else "modern_indigo"
+    hex_map = {
+        "modern_indigo": (0x31, 0x2E, 0x81),
+        "classic_ats": (0x11, 0x18, 0x27),
+        "minimal_slate": (0x0F, 0x76, 0x6E),
+        "two_column_pro": (0x1E, 0x29, 0x3B),
+        "fresher_campus": (0x04, 0x78, 0x57),
+    }
+    accent = RGBColor(*hex_map[tpl])
+    muted = RGBColor(0x4B, 0x55, 0x63)
+
     doc = Document()
+    margin = 0.55 if tpl != "minimal_slate" else 0.7
     for section in doc.sections:
-        section.top_margin = Inches(0.55)
-        section.bottom_margin = Inches(0.55)
+        section.top_margin = Inches(margin)
+        section.bottom_margin = Inches(margin)
         section.left_margin = Inches(0.65)
         section.right_margin = Inches(0.65)
 
-    accent = RGBColor(0x1E, 0x3A, 0x5F)
-    muted = RGBColor(0x4B, 0x55, 0x63)
-
-    # Header
-    name = resume_data.get("full_name") or "Candidate"
+    name = str(resume_data.get("full_name") or "Candidate")
     p_name = doc.add_paragraph()
-    p_name.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    r_name = p_name.add_run(str(name))
+    p_name.alignment = WD_ALIGN_PARAGRAPH.CENTER if tpl == "classic_ats" else WD_ALIGN_PARAGRAPH.LEFT
+    r_name = p_name.add_run(name)
     r_name.bold = True
-    r_name.font.size = Pt(18)
+    r_name.font.size = Pt(20 if tpl == "modern_indigo" else 18)
     r_name.font.color.rgb = accent
 
-    contact_parts = [
-        resume_data.get("email"),
-        resume_data.get("phone"),
-        resume_data.get("current_city"),
-    ]
-    contact_line = "  |  ".join(str(p) for p in contact_parts if p)
-    if contact_line:
-        p_contact = doc.add_paragraph()
-        r_contact = p_contact.add_run(contact_line)
-        r_contact.font.size = Pt(9.5)
-        r_contact.font.color.rgb = muted
+    c_line = _contact_line(resume_data)
+    if c_line:
+        p_c = doc.add_paragraph()
+        p_c.alignment = WD_ALIGN_PARAGRAPH.CENTER if tpl == "classic_ats" else WD_ALIGN_PARAGRAPH.LEFT
+        rc = p_c.add_run(c_line)
+        rc.font.size = Pt(9.5)
+        rc.font.color.rgb = muted
 
-    def add_section_heading(title: str) -> None:
+    def add_heading(title: str) -> None:
         p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.space_before = Pt(11)
         p.paragraph_format.space_after = Pt(3)
         run = p.add_run(title.upper())
         run.bold = True
         run.font.size = Pt(10.5)
         run.font.color.rgb = accent
 
-    # Summary
-    summary = resume_data.get("summary")
-    if summary:
-        add_section_heading("Professional Summary")
-        p = doc.add_paragraph(str(summary))
-        p.paragraph_format.space_after = Pt(4)
+    def add_summary() -> None:
+        if resume_data.get("summary"):
+            add_heading("Professional Summary")
+            doc.add_paragraph(str(resume_data["summary"])).paragraph_format.space_after = Pt(4)
 
-    # Skills
-    skills = resume_data.get("skills") or {}
-    tech = skills.get("technical") or []
-    soft = skills.get("soft") or []
-    if tech or soft:
-        add_section_heading("Skills")
-        if tech:
-            p = doc.add_paragraph()
-            p.add_run("Technical: ").bold = True
-            p.add_run(", ".join(str(s) for s in tech))
-        if soft:
-            p = doc.add_paragraph()
-            p.add_run("Soft Skills: ").bold = True
-            p.add_run(", ".join(str(s) for s in soft))
+    def add_skills() -> None:
+        skills = resume_data.get("skills") or {}
+        tech = skills.get("technical") or []
+        soft = skills.get("soft") or []
+        if tech or soft:
+            add_heading("Skills")
+            if tech:
+                p = doc.add_paragraph()
+                p.add_run("Technical: ").bold = True
+                p.add_run(", ".join(str(s) for s in tech))
+            if soft:
+                p = doc.add_paragraph()
+                p.add_run("Soft Skills: ").bold = True
+                p.add_run(", ".join(str(s) for s in soft))
 
-    # Experience
-    experience = resume_data.get("experience") or []
-    if experience:
-        add_section_heading("Experience")
-        for exp in experience:
-            title = exp.get("title") or "Role"
-            company = exp.get("company") or ""
+    def add_roles(title: str, key: str) -> None:
+        items = resume_data.get(key) or []
+        if not items:
+            return
+        add_heading(title)
+        for exp in items:
+            role = exp.get("title") or "Role"
+            comp = exp.get("company") or ""
             dates = " - ".join(str(x) for x in [exp.get("start_date"), exp.get("end_date")] if x)
             p = doc.add_paragraph()
             p.paragraph_format.space_after = Pt(1)
-            r = p.add_run(f"{title}" + (f" — {company}" if company else ""))
-            r.bold = True
+            p.add_run(f"{role}" + (f" — {comp}" if comp else "")).bold = True
             if dates:
                 p.add_run(f"  ({dates})").font.color.rgb = muted
             if exp.get("description"):
                 doc.add_paragraph(str(exp["description"]))
-            for bullet in exp.get("highlights") or []:
-                doc.add_paragraph(str(bullet), style="List Bullet")
+            for b in exp.get("highlights") or []:
+                doc.add_paragraph(str(b), style="List Bullet")
 
-    # Internships
-    internships = resume_data.get("internships") or []
-    if internships:
-        add_section_heading("Internships")
-        for item in internships:
-            title = item.get("title") or "Intern"
-            company = item.get("company") or ""
-            p = doc.add_paragraph()
-            p.add_run(f"{title}" + (f" — {company}" if company else "")).bold = True
-            if item.get("description"):
-                doc.add_paragraph(str(item["description"]))
-            for bullet in item.get("highlights") or []:
-                doc.add_paragraph(str(bullet), style="List Bullet")
-
-    # Projects
-    projects = resume_data.get("projects") or []
-    if projects:
-        add_section_heading("Projects")
+    def add_projects() -> None:
+        projects = resume_data.get("projects") or []
+        if not projects:
+            return
+        add_heading("Projects")
         for proj in projects:
-            name = proj.get("name") or "Project"
+            pname = proj.get("name") or "Project"
             tech_list = ", ".join(str(t) for t in proj.get("technologies") or [])
             p = doc.add_paragraph()
-            p.add_run(str(name)).bold = True
+            p.add_run(str(pname)).bold = True
             if tech_list:
                 p.add_run(f"  [{tech_list}]").font.color.rgb = muted
             if proj.get("description"):
                 doc.add_paragraph(str(proj["description"]))
-            for bullet in proj.get("highlights") or []:
-                doc.add_paragraph(str(bullet), style="List Bullet")
+            for b in proj.get("highlights") or []:
+                doc.add_paragraph(str(b), style="List Bullet")
 
-    # Education
-    education = resume_data.get("education") or []
-    if education:
-        add_section_heading("Education")
+    def add_education() -> None:
+        education = resume_data.get("education") or []
+        if not education:
+            return
+        add_heading("Education")
         for edu in education:
-            degree = edu.get("degree") or "Degree"
+            deg = edu.get("degree") or "Degree"
             inst = edu.get("institution") or ""
             years = " - ".join(str(x) for x in [edu.get("start_year"), edu.get("end_year")] if x)
-            line = f"{degree}" + (f", {inst}" if inst else "") + (f" ({years})" if years else "")
+            line = f"{deg}" + (f", {inst}" if inst else "") + (f" ({years})" if years else "")
             if edu.get("grade"):
                 line += f" — {edu['grade']}"
             doc.add_paragraph(line)
 
-    # Certifications & Achievements
-    certs = resume_data.get("certifications") or []
-    if certs:
-        add_section_heading("Certifications")
-        for c in certs:
-            doc.add_paragraph(str(c), style="List Bullet")
+    def add_list(title: str, key: str) -> None:
+        items = resume_data.get(key) or []
+        if items:
+            add_heading(title)
+            for item in items:
+                doc.add_paragraph(str(item), style="List Bullet")
 
-    achievements = resume_data.get("achievements") or []
-    if achievements:
-        add_section_heading("Achievements")
-        for a in achievements:
-            doc.add_paragraph(str(a), style="List Bullet")
+    if tpl == "fresher_campus":
+        add_summary()
+        add_education()
+        add_projects()
+        add_skills()
+        add_roles("Internships", "internships")
+        add_roles("Experience", "experience")
+    else:
+        add_summary()
+        add_skills()
+        add_roles("Experience", "experience")
+        add_roles("Internships", "internships")
+        add_projects()
+        add_education()
+    add_list("Certifications", "certifications")
+    add_list("Achievements", "achievements")
 
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
 
 
-def generate_resume_pdf(resume_data: dict[str, Any]) -> bytes:
-    """Generate a clean, single-column ATS-friendly PDF resume using ReportLab."""
+def generate_resume_pdf(resume_data: dict[str, Any], template: str = "modern_indigo") -> bytes:
+    """Render one of 5 distinct, publication-grade PDF resume layouts via ReportLab."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import inch
-    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+    tpl = template if template in TEMPLATE_IDS else "modern_indigo"
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=A4,
-        leftMargin=0.6 * inch,
-        rightMargin=0.6 * inch,
-        topMargin=0.55 * inch,
-        bottomMargin=0.55 * inch,
-    )
-
     styles = getSampleStyleSheet()
-    accent = colors.HexColor("#1E3A5F")
-    muted = colors.HexColor("#4B5563")
 
-    name_style = ParagraphStyle("Name", parent=styles["Title"], fontSize=18, textColor=accent, alignment=0, spaceAfter=2)
-    contact_style = ParagraphStyle("Contact", parent=styles["Normal"], fontSize=9, textColor=muted, spaceAfter=8)
-    heading_style = ParagraphStyle("SecHead", parent=styles["Heading2"], fontSize=10.5, textColor=accent, spaceBefore=10, spaceAfter=3)
-    body_style = ParagraphStyle("Body", parent=styles["Normal"], fontSize=9.5, leading=13, spaceAfter=3)
-    bold_style = ParagraphStyle("BoldItem", parent=body_style, fontName="Helvetica-Bold", spaceAfter=1)
-    bullet_style = ParagraphStyle("BulletItem", parent=body_style, leftIndent=12, bulletIndent=4, spaceAfter=2)
+    # Shared section builders
+    def _build_main_flow(heading_color: colors.Color, body_size: float = 9.3, include_skills: bool = True, fresher_order: bool = False) -> list[Any]:
+        h_style = ParagraphStyle(
+            "H",
+            parent=styles["Heading2"],
+            fontName="Helvetica-Bold",
+            fontSize=10,
+            textColor=heading_color,
+            spaceBefore=9,
+            spaceAfter=2,
+        )
+        b_style = ParagraphStyle("B", parent=styles["Normal"], fontSize=body_size, leading=body_size + 3.5, spaceAfter=3, textColor=colors.HexColor("#1F2937"))
+        item_style = ParagraphStyle("I", parent=b_style, fontName="Helvetica-Bold", spaceAfter=1)
+        bul_style = ParagraphStyle("BL", parent=b_style, leftIndent=11, bulletIndent=3, spaceAfter=1.5)
 
-    story: list[Any] = []
-    story.append(Paragraph(escape(str(resume_data.get("full_name") or "Candidate")), name_style))
+        out: list[Any] = []
 
-    contact_parts = [resume_data.get("email"), resume_data.get("phone"), resume_data.get("current_city")]
-    contact_line = "  |  ".join(escape(str(p)) for p in contact_parts if p)
-    if contact_line:
-        story.append(Paragraph(contact_line, contact_style))
-    story.append(HRFlowable(width="100%", thickness=0.75, color=accent, spaceAfter=6))
+        def sec(title: str) -> None:
+            out.append(Paragraph(_safe(title.upper()), h_style))
+            out.append(HRFlowable(width="100%", thickness=0.6 if tpl != "minimal_slate" else 0.4, color=heading_color if tpl != "minimal_slate" else colors.HexColor("#CBD5E1"), spaceAfter=4))
 
-    def section(title: str) -> None:
-        story.append(Paragraph(escape(title.upper()), heading_style))
-        story.append(HRFlowable(width="100%", thickness=0.35, color=colors.HexColor("#CBD5E1"), spaceAfter=4))
+        def block_summary() -> None:
+            if resume_data.get("summary"):
+                sec("Professional Summary")
+                out.append(Paragraph(_safe(resume_data["summary"]), b_style))
 
-    if resume_data.get("summary"):
-        section("Professional Summary")
-        story.append(Paragraph(escape(str(resume_data["summary"])), body_style))
+        def block_skills() -> None:
+            if not include_skills:
+                return
+            skills = resume_data.get("skills") or {}
+            tech = skills.get("technical") or []
+            soft = skills.get("soft") or []
+            if tech or soft:
+                sec("Skills")
+                if tech:
+                    out.append(Paragraph(f"<b>Technical:</b> {_safe(', '.join(str(s) for s in tech))}", b_style))
+                if soft:
+                    out.append(Paragraph(f"<b>Soft Skills:</b> {_safe(', '.join(str(s) for s in soft))}", b_style))
 
-    skills = resume_data.get("skills") or {}
-    tech = skills.get("technical") or []
-    soft = skills.get("soft") or []
-    if tech or soft:
-        section("Skills")
-        if tech:
-            story.append(Paragraph(f"<b>Technical:</b> {escape(', '.join(str(s) for s in tech))}", body_style))
-        if soft:
-            story.append(Paragraph(f"<b>Soft Skills:</b> {escape(', '.join(str(s) for s in soft))}", body_style))
-
-    for sec_title, key in [("Experience", "experience"), ("Internships", "internships")]:
-        items = resume_data.get(key) or []
-        if items:
-            section(sec_title)
+        def block_roles(title: str, key: str) -> None:
+            items = resume_data.get(key) or []
+            if not items:
+                return
+            sec(title)
             for exp in items:
-                title = escape(str(exp.get("title") or "Role"))
-                company = escape(str(exp.get("company") or ""))
-                dates = " - ".join(escape(str(x)) for x in [exp.get("start_date"), exp.get("end_date")] if x)
-                header = f"{title}" + (f" — {company}" if company else "") + (f" ({dates})" if dates else "")
-                story.append(Paragraph(header, bold_style))
+                role = _safe(exp.get("title") or "Role")
+                comp = _safe(exp.get("company") or "")
+                dates = " - ".join(_safe(x) for x in [exp.get("start_date"), exp.get("end_date")] if x)
+                hdr = f"{role}" + (f" — {comp}" if comp else "") + (f"  <font color='#64748B'>({dates})</font>" if dates else "")
+                out.append(Paragraph(hdr, item_style))
                 if exp.get("description"):
-                    story.append(Paragraph(escape(str(exp["description"])), body_style))
+                    out.append(Paragraph(_safe(exp["description"]), b_style))
                 for b in exp.get("highlights") or []:
-                    story.append(Paragraph(escape(str(b)), bullet_style, bulletText="•"))
-                story.append(Spacer(1, 3))
+                    out.append(Paragraph(_safe(b), bul_style, bulletText="•"))
+                out.append(Spacer(1, 2))
 
-    projects = resume_data.get("projects") or []
-    if projects:
-        section("Projects")
-        for proj in projects:
-            name = escape(str(proj.get("name") or "Project"))
-            tech_list = escape(", ".join(str(t) for t in proj.get("technologies") or []))
-            story.append(Paragraph(f"{name}" + (f" [{tech_list}]" if tech_list else ""), bold_style))
-            if proj.get("description"):
-                story.append(Paragraph(escape(str(proj["description"])), body_style))
-            for b in proj.get("highlights") or []:
-                story.append(Paragraph(escape(str(b)), bullet_style, bulletText="•"))
+        def block_projects() -> None:
+            projects = resume_data.get("projects") or []
+            if not projects:
+                return
+            sec("Projects")
+            for proj in projects:
+                pname = _safe(proj.get("name") or "Project")
+                tech_list = _safe(", ".join(str(t) for t in proj.get("technologies") or []))
+                out.append(Paragraph(f"{pname}" + (f"  <font color='#64748B'>[{tech_list}]</font>" if tech_list else ""), item_style))
+                if proj.get("description"):
+                    out.append(Paragraph(_safe(proj["description"]), b_style))
+                for b in proj.get("highlights") or []:
+                    out.append(Paragraph(_safe(b), bul_style, bulletText="•"))
 
-    education = resume_data.get("education") or []
-    if education:
-        section("Education")
-        for edu in education:
-            degree = escape(str(edu.get("degree") or "Degree"))
-            inst = escape(str(edu.get("institution") or ""))
-            years = " - ".join(escape(str(x)) for x in [edu.get("start_year"), edu.get("end_year")] if x)
-            line = f"{degree}" + (f", {inst}" if inst else "") + (f" ({years})" if years else "")
-            if edu.get("grade"):
-                line += f" — {escape(str(edu['grade']))}"
-            story.append(Paragraph(line, body_style))
+        def block_education() -> None:
+            education = resume_data.get("education") or []
+            if not education:
+                return
+            sec("Education")
+            for edu in education:
+                deg = _safe(edu.get("degree") or "Degree")
+                inst = _safe(edu.get("institution") or "")
+                years = " - ".join(_safe(x) for x in [edu.get("start_year"), edu.get("end_year")] if x)
+                line = f"<b>{deg}</b>" + (f", {inst}" if inst else "") + (f" ({years})" if years else "")
+                if edu.get("grade"):
+                    line += f" — {_safe(edu['grade'])}"
+                out.append(Paragraph(line, b_style))
 
-    for sec_title, key in [("Certifications", "certifications"), ("Achievements", "achievements")]:
-        items = resume_data.get(key) or []
-        if items:
-            section(sec_title)
-            for item in items:
-                story.append(Paragraph(escape(str(item)), bullet_style, bulletText="•"))
+        def block_list(title: str, key: str) -> None:
+            items = resume_data.get(key) or []
+            if items:
+                sec(title)
+                for item in items:
+                    out.append(Paragraph(_safe(item), bul_style, bulletText="•"))
+
+        if fresher_order:
+            block_summary()
+            block_education()
+            block_projects()
+            block_skills()
+            block_roles("Internships", "internships")
+            block_roles("Experience", "experience")
+        else:
+            block_summary()
+            block_skills()
+            block_roles("Experience", "experience")
+            block_roles("Internships", "internships")
+            block_projects()
+            block_education()
+        if include_skills:
+            block_list("Certifications", "certifications")
+        block_list("Achievements", "achievements")
+        return out
+
+    # ---------------- Template 4: Two-Column Pro ----------------
+    if tpl == "two_column_pro":
+        doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=0.35 * inch, rightMargin=0.35 * inch, topMargin=0.35 * inch, bottomMargin=0.35 * inch)
+        side_name = ParagraphStyle("SN", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=15, textColor=colors.white, alignment=0, leading=18, spaceAfter=6)
+        side_h = ParagraphStyle("SH", parent=styles["Heading3"], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.HexColor("#93C5FD"), spaceBefore=12, spaceAfter=3)
+        side_t = ParagraphStyle("ST", parent=styles["Normal"], fontSize=8.3, leading=11.5, textColor=colors.HexColor("#E2E8F0"), spaceAfter=2)
+
+        left_flow: list[Any] = [Paragraph(_safe(resume_data.get("full_name") or "Candidate"), side_name)]
+        for label in [resume_data.get("email"), resume_data.get("phone"), resume_data.get("current_city")]:
+            if label:
+                left_flow.append(Paragraph(_safe(label), side_t))
+
+        skills = resume_data.get("skills") or {}
+        if skills.get("technical"):
+            left_flow.append(Paragraph("TECHNICAL SKILLS", side_h))
+            for s in skills["technical"]:
+                left_flow.append(Paragraph(f"• {_safe(s)}", side_t))
+        if skills.get("soft"):
+            left_flow.append(Paragraph("SOFT SKILLS", side_h))
+            for s in skills["soft"]:
+                left_flow.append(Paragraph(f"• {_safe(s)}", side_t))
+        if resume_data.get("certifications"):
+            left_flow.append(Paragraph("CERTIFICATIONS", side_h))
+            for c in resume_data["certifications"]:
+                left_flow.append(Paragraph(f"• {_safe(c)}", side_t))
+
+        right_flow = _build_main_flow(colors.HexColor("#1E293B"), body_size=9.0, include_skills=False)
+        table = Table([[left_flow, right_flow]], colWidths=[2.35 * inch, 5.2 * inch])
+        table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#0F172A")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (0, 0), 14),
+                ("RIGHTPADDING", (0, 0), (0, 0), 12),
+                ("TOPPADDING", (0, 0), (0, 0), 18),
+                ("BOTTOMPADDING", (0, 0), (0, 0), 18),
+                ("LEFTPADDING", (1, 0), (1, 0), 16),
+                ("RIGHTPADDING", (1, 0), (1, 0), 6),
+                ("TOPPADDING", (1, 0), (1, 0), 10),
+            ])
+        )
+        doc.build([table])
+        return buf.getvalue()
+
+    # ---------------- Single-column templates ----------------
+    margins = 0.65 * inch if tpl == "minimal_slate" else 0.52 * inch
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=margins, rightMargin=margins, topMargin=0.48 * inch, bottomMargin=0.48 * inch)
+    story: list[Any] = []
+    name_txt = _safe(resume_data.get("full_name") or "Candidate")
+    c_line = _safe(_contact_line(resume_data))
+
+    if tpl == "modern_indigo":
+        accent = colors.HexColor("#312E81")
+        hdr_tbl = Table(
+            [[
+                Paragraph(name_txt, ParagraphStyle("NI", fontName="Helvetica-Bold", fontSize=19, textColor=colors.white, spaceAfter=2)),
+            ], [
+                Paragraph(c_line, ParagraphStyle("CI", fontSize=8.8, textColor=colors.HexColor("#E0E7FF"))),
+            ]],
+            colWidths=[7.2 * inch],
+        )
+        hdr_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), accent),
+            ("LEFTPADDING", (0, 0), (-1, -1), 14),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 14),
+            ("TOPPADDING", (0, 0), (0, 0), 12),
+            ("BOTTOMPADDING", (0, -1), (-1, -1), 12),
+        ]))
+        story.extend([hdr_tbl, Spacer(1, 8)])
+        story.extend(_build_main_flow(accent))
+
+    elif tpl == "classic_ats":
+        accent = colors.HexColor("#111827")
+        story.append(Paragraph(name_txt, ParagraphStyle("CA", fontName="Helvetica-Bold", fontSize=18, textColor=accent, alignment=1, spaceAfter=2)))
+        if c_line:
+            story.append(Paragraph(c_line, ParagraphStyle("CAC", fontSize=9, textColor=colors.HexColor("#374151"), alignment=1, spaceAfter=6)))
+        story.append(HRFlowable(width="100%", thickness=1.0, color=accent, spaceAfter=6))
+        story.extend(_build_main_flow(accent))
+
+    elif tpl == "minimal_slate":
+        accent = colors.HexColor("#0F766E")
+        story.append(Paragraph(name_txt, ParagraphStyle("MS", fontName="Helvetica-Bold", fontSize=20, textColor=colors.HexColor("#0F172A"), spaceAfter=2)))
+        if c_line:
+            story.append(Paragraph(c_line, ParagraphStyle("MSC", fontSize=9, textColor=accent, spaceAfter=8)))
+        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#CBD5E1"), spaceAfter=6))
+        story.extend(_build_main_flow(accent, body_size=9.5))
+
+    else:  # fresher_campus
+        accent = colors.HexColor("#047857")
+        story.append(Paragraph(name_txt, ParagraphStyle("FC", fontName="Helvetica-Bold", fontSize=19, textColor=accent, spaceAfter=2)))
+        if c_line:
+            story.append(Paragraph(c_line, ParagraphStyle("FCC", fontSize=9, textColor=colors.HexColor("#374151"), spaceAfter=6)))
+        story.append(HRFlowable(width="100%", thickness=1.6, color=accent, spaceAfter=6))
+        story.extend(_build_main_flow(accent, fresher_order=True))
 
     doc.build(story)
     return buf.getvalue()
@@ -298,25 +462,18 @@ def generate_cover_letter_pdf(cover_letter_text: str, candidate_name: str = "") 
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=A4,
-        leftMargin=0.8 * inch,
-        rightMargin=0.8 * inch,
-        topMargin=0.75 * inch,
-        bottomMargin=0.75 * inch,
-    )
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=0.8 * inch, rightMargin=0.8 * inch, topMargin=0.75 * inch, bottomMargin=0.75 * inch)
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle("CLName", parent=styles["Title"], fontSize=15, alignment=0, textColor=colors.HexColor("#1E3A5F"), spaceAfter=12)
     body_style = ParagraphStyle("CLBody", parent=styles["Normal"], fontSize=10.5, leading=15, spaceAfter=10)
 
     story: list[Any] = []
     if candidate_name:
-        story.append(Paragraph(escape(candidate_name), title_style))
+        story.append(Paragraph(_safe(candidate_name), title_style))
     for block in (cover_letter_text or "").split("\n\n"):
         cleaned = block.strip()
         if cleaned:
-            story.append(Paragraph(escape(cleaned).replace("\n", "<br/>"), body_style))
+            story.append(Paragraph(_safe(cleaned).replace("\n", "<br/>"), body_style))
             story.append(Spacer(1, 2))
     doc.build(story)
     return buf.getvalue()

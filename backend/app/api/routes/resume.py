@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.candidate_profile import CandidateProfileAgent
@@ -15,6 +16,12 @@ from app.models.activity import ActivityLog
 from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.resume import CandidateProfileOut, CandidateProfileUpdate, ResumeOut
+from app.services.document_generator import (
+    RESUME_TEMPLATES,
+    TEMPLATE_IDS,
+    generate_resume_docx,
+    generate_resume_pdf,
+)
 from app.services.document_parser import DocumentValidationError, extract_resume_text
 
 router = APIRouter(prefix="/resume", tags=["Resume & Profile"])
@@ -90,6 +97,42 @@ def list_resumes(
         .filter(Resume.user_id == current_user.id)
         .order_by(Resume.created_at.desc())
         .all()
+    )
+
+
+class ResumeBuildRequest(BaseModel):
+    template: str = Field(default="modern_indigo", max_length=40)
+    format: str = Field(default="pdf", pattern="^(pdf|docx)$")
+    resume_data: dict
+
+
+@router.get("/templates")
+def list_resume_templates() -> dict:
+    """Return available Resume Maker templates (public catalog)."""
+    return {"templates": RESUME_TEMPLATES}
+
+
+@router.post("/build")
+def build_resume_document(
+    payload: ResumeBuildRequest,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Generate a downloadable PDF or DOCX resume using the chosen template."""
+    tpl = payload.template if payload.template in TEMPLATE_IDS else "modern_indigo"
+    raw_name = str(payload.resume_data.get("full_name") or current_user.name or "Resume")
+    safe_name = "_".join(raw_name.split())[:60] or "Resume"
+    if payload.format == "docx":
+        content = generate_resume_docx(payload.resume_data, template=tpl)
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_{tpl}.docx"'},
+        )
+    content = generate_resume_pdf(payload.resume_data, template=tpl)
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_{tpl}.pdf"'},
     )
 
 
