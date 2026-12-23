@@ -103,3 +103,31 @@ def test_matching_formula_and_no_fabrication() -> None:
     assert generate_resume_docx(tailored).startswith(b"PK\x03\x04")
     assert generate_cover_letter_pdf(cl_text, "Karan Mehta").startswith(b"%PDF")
     assert generate_cover_letter_docx(cl_text, "Karan Mehta").startswith(b"PK\x03\x04")
+
+
+def test_skill_gaps_endpoint_and_email_noop(client) -> None:
+    from app.services.email_service import send_email_notification
+    from tests.conftest import register_and_auth
+
+    _, auth = register_and_auth(client, name="Gap User", email="gap@example.com")
+    r = client.post(
+        "/api/v1/jobs/import",
+        headers={"Authorization": auth},
+        json={
+            "title": "DevOps Engineer",
+            "company": "Cloud India",
+            "location": "Bengaluru",
+            "description": "Requires Docker, Kubernetes, AWS, Terraform, Python.",
+            "source": "linkedin",
+            "job_url": "https://example.com/linkedin/devops-1",
+        },
+    )
+    assert r.status_code == 201
+
+    gaps = client.get("/api/v1/jobs/skill-gaps?limit=5", headers={"Authorization": auth})
+    assert gaps.status_code == 200, gaps.text
+    body = gaps.json()
+    assert body["total_jobs_analyzed"] == 1
+    assert len(body["top_missing_skills"]) > 0
+    # Unconfigured SMTP returns False gracefully without raising
+    assert send_email_notification(to_email="gap@example.com", subject="Test", body="Hello") is False

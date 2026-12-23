@@ -258,6 +258,17 @@ export interface UserSettings {
   updated_at: string;
 }
 
+export interface SkillGapItem {
+  skill: string;
+  count: number;
+  percentage: number;
+}
+
+export interface SkillGapResponse {
+  total_jobs_analyzed: number;
+  top_missing_skills: SkillGapItem[];
+}
+
 export interface ConnectorStatus {
   platform: string;
   display_name: string;

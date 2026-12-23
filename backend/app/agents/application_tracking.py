@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.models.activity import ActivityLog, Notification
 from app.models.application import Application, ApplicationStatus
+from app.models.user import User, UserSettings
+from app.services.email_service import send_email_notification
 
 
 class ApplicationTrackingAgent:
@@ -56,14 +58,25 @@ class ApplicationTrackingAgent:
         }:
             job_label = application.job.title if application.job else application.job_id
             company_label = application.job.company if application.job else "Company"
+            msg = f"Update: {company_label} — {job_label} status changed to {normalized.replace('_', ' ').title()}."
             db.add(
                 Notification(
                     user_id=application.user_id,
                     notification_type=normalized,
-                    message=f"Update: {company_label} — {job_label} status changed to {normalized.replace('_', ' ').title()}.",
+                    message=msg,
                     metadata_json={"application_id": application.id, "status": normalized},
                 )
             )
+            # Send optional SMTP email if user opted in and SMTP is configured
+            settings = db.query(UserSettings).filter(UserSettings.user_id == application.user_id).first()
+            if settings is None or settings.email_notifications_enabled:
+                user = db.query(User).filter(User.id == application.user_id).first()
+                if user and user.email:
+                    send_email_notification(
+                        to_email=user.email,
+                        subject=f"Application Update: {company_label}",
+                        body=msg,
+                    )
 
         db.commit()
         db.refresh(application)

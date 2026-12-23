@@ -192,6 +192,36 @@ def get_job_matches(
     return [JobMatchOut.model_validate(m) for m in matches]
 
 
+@router.get("/skill-gaps")
+def get_skill_gaps(
+    limit: int = Query(default=10, ge=1, le=30),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Aggregate the most frequently missing skills across the user's matched jobs."""
+    matches = db.query(JobMatch).filter(JobMatch.user_id == current_user.id).all()
+    counts: dict[str, int] = {}
+    for m in matches:
+        for skill in m.missing_skills or []:
+            key = skill.strip()
+            if key:
+                counts[key] = counts.get(key, 0) + 1
+
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))[:limit]
+    total_jobs = len(matches)
+    return {
+        "total_jobs_analyzed": total_jobs,
+        "top_missing_skills": [
+            {
+                "skill": name,
+                "count": cnt,
+                "percentage": round((cnt / total_jobs) * 100) if total_jobs else 0,
+            }
+            for name, cnt in ranked
+        ],
+    }
+
+
 @router.get("", response_model=list[JobOut])
 def list_jobs(
     location: Optional[str] = None,

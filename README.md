@@ -1,4 +1,7 @@
-# AI Job Application Agent
+# ApplyPilot
+
+[![ApplyPilot CI](https://github.com/jyotheeswar60/applypilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jyotheeswar60/applypilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
 
 A production-ready, multi-user AI-powered job search and application automation SaaS platform tailored for India.
 
@@ -120,3 +123,5 @@ npm run build
 ## Additional Documentation
 - [API Reference](docs/API.md)
 - [Deployment Guide](docs/DEPLOYMENT.md)
+- [Render Blueprint](render.yaml)
+- [MIT License](LICENSE)

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Search } from "lucide-react";
+import { Download, ExternalLink, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { Application, ApplicationSummary } from "@/lib/types";
@@ -49,13 +49,47 @@ export default function TrackerPage() {
     }
   };
 
+  const handleExportCsv = () => {
+    const escapeCell = (val: unknown) => {
+      const s = String(val ?? "");
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const headers = ["Title", "Company", "Location", "Source", "Match %", "Status", "Reference", "Job URL", "Submitted At"];
+    const rows = apps.map((a) => [
+      a.job?.title || "",
+      a.job?.company || "",
+      a.job?.location || "",
+      a.job?.source || "",
+      a.match_score ?? "",
+      a.status,
+      a.submission_reference || "",
+      a.job?.job_url || "",
+      a.submitted_at || "",
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(escapeCell).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `applypilot-applications-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Application Tracker</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Monitor every application from preparation through interviews and offers.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Application Tracker</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Monitor every application from preparation through interviews and offers.
+          </p>
+        </div>
+        <button type="button" onClick={handleExportCsv} disabled={apps.length === 0} className="btn-secondary">
+          <Download className="h-4 w-4" /> Export CSV
+        </button>
       </div>
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}

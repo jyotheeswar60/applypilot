@@ -90,7 +90,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
               <Bot className="h-4 w-4" />
             </div>
-            <span className="text-sm font-bold text-white">AI Job Agent</span>
+            <span className="text-sm font-bold text-white">ApplyPilot</span>
           </Link>
           <button className="lg:hidden" onClick={() => setSidebarOpen(false)} aria-label="Close navigation">
             <X className="h-5 w-5" />

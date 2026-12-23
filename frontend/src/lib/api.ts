@@ -11,6 +11,7 @@ import type {
   JobSearchResponse,
   NotificationItem,
   ResumeRecord,
+  SkillGapResponse,
   SubmissionResult,
   User,
   UserSettings,
@@ -158,6 +159,7 @@ export const api = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return request<JobMatch[]>(`/jobs/matches${suffix}`);
   },
+  getSkillGaps: (limit = 8) => request<SkillGapResponse>(`/jobs/skill-gaps?limit=${limit}`),
 
   // Applications & Approval
   prepareApplication: (job_id: string, additional_questions: string[] = []) =>

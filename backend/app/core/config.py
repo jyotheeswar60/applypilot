@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     # Application
-    app_name: str = "AI Job Application Agent"
+    app_name: str = "ApplyPilot"
     app_env: str = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"

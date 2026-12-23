@@ -6,13 +6,14 @@ import { ArrowRight, Briefcase, CheckSquare, FileText, Send, Sparkles } from "lu
 import { api } from "@/lib/api";
 import { ScoreRing } from "@/components/ScoreRing";
 import { StatusBadge } from "@/components/StatusBadge";
-import type { Application, ApplicationSummary, CandidateProfile, JobMatch } from "@/lib/types";
+import type { Application, ApplicationSummary, CandidateProfile, JobMatch, SkillGapResponse } from "@/lib/types";
 
 export default function DashboardOverviewPage() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [matches, setMatches] = useState<JobMatch[]>([]);
   const [summary, setSummary] = useState<ApplicationSummary | null>(null);
   const [tracked, setTracked] = useState<Application[]>([]);
+  const [skillGaps, setSkillGaps] = useState<SkillGapResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,11 +22,13 @@ export default function DashboardOverviewPage() {
       api.getJobMatches({ limit: 5 }).catch(() => []),
       api.getApplicationSummary().catch(() => null),
       api.listTracking().catch(() => []),
-    ]).then(([p, m, sum, trk]) => {
+      api.getSkillGaps(8).catch(() => null),
+    ]).then(([p, m, sum, trk, gaps]) => {
       setProfile(p);
       setMatches(m);
       setSummary(sum);
       setTracked(trk);
+      setSkillGaps(gaps);
       setLoading(false);
     });
   }, []);
@@ -162,6 +165,37 @@ export default function DashboardOverviewPage() {
           )}
         </div>
       </div>
+
+      {/* Skill Gap Insights */}
+      {skillGaps && skillGaps.top_missing_skills.length > 0 && (
+        <div className="card p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Top Missing Skills (Skill Gap Insights)</h2>
+              <p className="text-xs text-slate-500">
+                Most requested skills missing from your profile across {skillGaps.total_jobs_analyzed} matched job(s).
+              </p>
+            </div>
+            <Link href="/dashboard/profile" className="text-xs font-medium text-indigo-600 hover:underline">
+              Update skills
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {skillGaps.top_missing_skills.map((item) => (
+              <div key={item.skill} className="rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-900">
+                  <span>{item.skill}</span>
+                  <span className="text-amber-800">{item.percentage}%</span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-amber-100">
+                  <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, item.percentage)}%` }} />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Requested in {item.count} role(s)</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

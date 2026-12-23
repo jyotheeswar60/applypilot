@@ -23,7 +23,7 @@ export default function LandingPage() {
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
               <Bot className="h-5 w-5" />
             </div>
-            <span className="text-lg font-bold tracking-tight">AI Job Application Agent</span>
+            <span className="text-lg font-bold tracking-tight">ApplyPilot</span>
           </div>
           <nav className="flex items-center gap-3">
             <Link
@@ -171,7 +171,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t border-slate-800 py-8 text-center text-xs text-slate-500">
-        AI Job Application Agent • Built with FastAPI, PostgreSQL, Celery, OpenAI &amp; Next.js
+        ApplyPilot • Built with FastAPI, PostgreSQL, Celery, OpenAI &amp; Next.js
       </footer>
     </div>
   );
