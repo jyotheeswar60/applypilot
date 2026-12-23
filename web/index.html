@@ -8,7 +8,7 @@
       name="description"
       content="ApplyPilot helps candidates discover verified roles, match skills transparently, tailor ATS-ready resumes, and submit applications only after explicit approval."
     />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
@@ -433,9 +433,9 @@
             <div class="footer-col">
               <h4>Resources</h4>
               <ul>
-                <li><a href="/docs" target="_blank" rel="noreferrer">API Documentation</a></li>
-                <li><a href="/redoc" target="_blank" rel="noreferrer">ReDoc Reference</a></li>
-                <li><a href="/health" target="_blank" rel="noreferrer">System Status</a></li>
+                <li><a href="http://localhost:8000/docs" data-backend-path="/docs" target="_blank" rel="noreferrer">API Documentation</a></li>
+                <li><a href="http://localhost:8000/redoc" data-backend-path="/redoc" target="_blank" rel="noreferrer">ReDoc Reference</a></li>
+                <li><a href="http://localhost:8000/health" data-backend-path="/health" target="_blank" rel="noreferrer">System Status</a></li>
                 <li><a href="https://github.com/jyotheeswar60/applypilot" target="_blank" rel="noreferrer">GitHub Repository</a></li>
               </ul>
             </div>
@@ -462,14 +462,14 @@
     <!-- ==================== SPLIT CORPORATE AUTH VIEW ==================== -->
     <div id="view-auth" class="auth-screen hidden">
       <div class="auth-brand-panel">
-        <div class="brand brand-light">
+        <a href="#top" class="brand brand-light" id="auth-brand-home" style="text-decoration:none;">
           <span class="brand-mark" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3l8 18-8-4-8 4 8-18z"></path>
             </svg>
           </span>
           <span>ApplyPilot</span>
-        </div>
+        </a>
 
         <div class="auth-brand-copy">
           <h2>Your career search, organized and under your control.</h2>
@@ -576,6 +576,6 @@
       </div>
     </div>
 
-    <script src="/static/app.js"></script>
+    <script src="./app.js"></script>
   </body>
 </html>

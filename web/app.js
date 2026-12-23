@@ -2,10 +2,14 @@
 (() => {
   "use strict";
 
-  const API_BASE =
-    window.location.protocol === "file:"
-      ? "http://localhost:8000/api/v1"
-      : `${window.location.origin}/api/v1`;
+  const isServedByFastApi =
+    window.location.protocol !== "file:" &&
+    (window.location.port === "8000" ||
+      (window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1" &&
+        !window.location.hostname.endsWith("github.io")));
+  const API_HOST = isServedByFastApi ? window.location.origin : "http://localhost:8000";
+  const API_BASE = `${API_HOST}/api/v1`;
   const TOKEN_KEY = "applypilot_token";
 
   const state = {
@@ -43,7 +47,14 @@
       headers.set("Content-Type", "application/json");
     }
     if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
-    const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    let res;
+    try {
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    } catch (_) {
+      throw new Error(
+        `Cannot reach ApplyPilot backend at ${API_HOST}. Start it with: uvicorn app.main:app --reload --port 8000`
+      );
+    }
     if (!res.ok) {
       let msg = `Request failed (${res.status})`;
       try {
@@ -1075,6 +1086,12 @@
 
     $("#trk-filter-btn").onclick = () => renderTracker(root, $("#trk-status").value, $("#trk-search").value.trim());
     $("#trk-status").onchange = () => renderTracker(root, $("#trk-status").value, $("#trk-search").value.trim());
+    $("#trk-search").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        renderTracker(root, $("#trk-status").value, $("#trk-search").value.trim());
+      }
+    };
 
     root.querySelectorAll(".trk-upd").forEach((sel) => {
       sel.onchange = async () => {
@@ -1235,14 +1252,37 @@
 
   /* ---------------- Bootstrap ---------------- */
   function bindShellEvents() {
+    document.querySelectorAll("[data-backend-path]").forEach((link) => {
+      link.setAttribute("href", `${API_HOST}${link.dataset.backendPath}`);
+    });
     document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
       btn.onclick = () => openAuth(btn.dataset.authMode);
+    });
+    $("#auth-brand-home")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      showView("landing");
     });
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.onclick = () => navigate(btn.dataset.route);
     });
     $("#menu-btn").onclick = () => $("#sidebar").classList.toggle("open");
-    $("#notif-btn").onclick = () => $("#notif-panel").classList.toggle("hidden");
+    $("#close-sidebar")?.addEventListener("click", () => $("#sidebar").classList.remove("open"));
+    $("#notif-btn").onclick = (e) => {
+      e.stopPropagation();
+      $("#notif-panel").classList.toggle("hidden");
+    };
+    document.addEventListener("click", (e) => {
+      const wrap = document.querySelector(".notif-wrap");
+      if (wrap && !wrap.contains(e.target)) {
+        $("#notif-panel").classList.add("hidden");
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        $("#notif-panel").classList.add("hidden");
+        $("#sidebar").classList.remove("open");
+      }
+    });
     $("#notif-read-all").onclick = async () => {
       await api("/notifications/read-all", { method: "PUT" });
       loadNotifications();

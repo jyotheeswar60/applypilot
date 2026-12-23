@@ -1350,4 +1350,7 @@ tr:hover td {
   .topbar-note {
     display: none;
   }
+  .sidebar.open #close-sidebar {
+    display: inline-flex !important;
+  }
 }

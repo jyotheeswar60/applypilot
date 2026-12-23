@@ -87,15 +87,19 @@ def test_per_user_connector_configure_and_disconnect(client) -> None:
 
 
 def test_static_html_css_js_frontend_served(client) -> None:
-    index = client.get("/")
-    assert index.status_code == 200
-    assert "ApplyPilot" in index.text
-    assert "/static/app.js" in index.text
+    for path in ("/", "/index.html"):
+        index = client.get(path)
+        assert index.status_code == 200
+        assert "ApplyPilot" in index.text
+        assert "./app.js" in index.text
+        assert "./styles.css" in index.text
 
-    css = client.get("/static/styles.css")
-    assert css.status_code == 200
-    assert "--brand" in css.text
+    for css_path in ("/styles.css", "/static/styles.css"):
+        css = client.get(css_path)
+        assert css.status_code == 200
+        assert "--brand" in css.text
 
-    js = client.get("/static/app.js")
-    assert js.status_code == 200
-    assert "/api/v1" in js.text
+    for js_path in ("/app.js", "/static/app.js"):
+        js = client.get(js_path)
+        assert js.status_code == 200
+        assert "/api/v1" in js.text

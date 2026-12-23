@@ -102,5 +102,14 @@ if WEB_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
     @app.get("/", include_in_schema=False)
+    @app.get("/index.html", include_in_schema=False)
     def serve_web_index() -> FileResponse:
         return FileResponse(str(WEB_DIR / "index.html"))
+
+    @app.get("/styles.css", include_in_schema=False)
+    def serve_web_css() -> FileResponse:
+        return FileResponse(str(WEB_DIR / "styles.css"), media_type="text/css")
+
+    @app.get("/app.js", include_in_schema=False)
+    def serve_web_js() -> FileResponse:
+        return FileResponse(str(WEB_DIR / "app.js"), media_type="application/javascript")
