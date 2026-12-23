@@ -487,11 +487,71 @@
         };
       });
       form.querySelectorAll("[data-oauth]").forEach((btn) => {
-        btn.onclick = () => {
-          feedback.innerHTML = alertHtml(
-            "info",
-            `${btn.dataset.oauth} single sign-on is not configured yet. Please sign up with your email above.`
-          );
+        btn.onclick = async () => {
+          const provider = btn.dataset.oauth;
+          if (provider !== "Google") {
+            feedback.innerHTML = alertHtml(
+              "info",
+              `${provider} single sign-on is not configured yet. Please sign up with your email above.`
+            );
+            return;
+          }
+          try {
+            const cfg = await api("/auth/oauth/config");
+            if (!cfg?.google_enabled || !cfg.google_client_id) {
+              feedback.innerHTML = alertHtml(
+                "info",
+                "Google Sign-In is ready! Add your GOOGLE_CLIENT_ID in Render Environment settings to turn it on, or sign up with email above."
+              );
+              return;
+            }
+            await new Promise((resolve, reject) => {
+              if (window.google?.accounts?.id) return resolve();
+              const s = document.createElement("script");
+              s.src = "https://accounts.google.com/gsi/client";
+              s.async = true;
+              s.defer = true;
+              s.onload = resolve;
+              s.onerror = () => reject(new Error("Could not load Google Sign-In. Check your connection."));
+              document.head.appendChild(s);
+            });
+            window.google.accounts.id.initialize({
+              client_id: cfg.google_client_id,
+              callback: async (response) => {
+                if (!response?.credential) return;
+                try {
+                  const res = await api("/auth/google", {
+                    method: "POST",
+                    body: JSON.stringify({ credential: response.credential }),
+                  });
+                  setToken(res.access_token);
+                  state.user = res.user;
+                  enterApp("profile");
+                } catch (err) {
+                  feedback.innerHTML = alertHtml("error", err.message);
+                }
+              },
+            });
+            // Render an official Google button prompt if One Tap is suppressed
+            let holder = document.getElementById("google-gis-holder");
+            if (!holder) {
+              holder = document.createElement("div");
+              holder.id = "google-gis-holder";
+              holder.style.cssText = "display:flex;justify-content:center;margin-top:10px;";
+              form.appendChild(holder);
+            }
+            holder.innerHTML = "";
+            window.google.accounts.id.renderButton(holder, {
+              theme: "outline",
+              size: "large",
+              shape: "pill",
+              text: "signup_with",
+              width: 300,
+            });
+            window.google.accounts.id.prompt();
+          } catch (err) {
+            feedback.innerHTML = alertHtml("error", err.message);
+          }
         };
       });
 

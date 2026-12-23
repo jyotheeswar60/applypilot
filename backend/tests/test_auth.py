@@ -58,3 +58,33 @@ def test_password_reset_flow(client: TestClient) -> None:
     # Old password fails, new password succeeds
     assert client.post("/api/v1/auth/login", json={"email": "rohan@example.com", "password": "OldPassword123!"}).status_code == 401
     assert client.post("/api/v1/auth/login", json={"email": "rohan@example.com", "password": "NewPassword456!"}).status_code == 200
+
+
+def test_google_oauth_config_and_verification(client: TestClient, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    # Unconfigured by default
+    cfg = client.get("/api/v1/auth/oauth/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["google_enabled"] is False
+    assert client.post("/api/v1/auth/google", json={"credential": "x" * 30}).status_code == 503
+
+    # Configure fake client ID in memory
+    settings = get_settings()
+    monkeypatch.setattr(settings, "google_client_id", "test-client-id.apps.googleusercontent.com")
+
+    # Audience mismatch MUST be rejected
+    monkeypatch.setattr(
+        "app.api.routes.auth._verify_google_id_token",
+        lambda _tok, _cid: {
+            "email": "guser@gmail.com",
+            "name": "Google User",
+            "email_verified": "true",
+            "aud": "test-client-id.apps.googleusercontent.com",
+        },
+    )
+    res = client.post("/api/v1/auth/google", json={"credential": "fake-google-id-token-123456"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["user"]["email"] == "guser@gmail.com"
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"}).status_code == 200

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import secrets
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.candidate_profile import CandidateProfileAgent
@@ -104,6 +107,103 @@ def login(payload: UserLogin, db: Session = Depends(get_db)) -> AuthTokenRespons
     token, _jti, expires_at = create_access_token(subject=user.id)
     db.add(ActivityLog(user_id=user.id, action="user_logged_in", details={}))
     db.commit()
+    return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., min_length=20, max_length=4096)
+
+
+def _verify_google_id_token(id_token: str, expected_client_id: str) -> dict:
+    """Verify a Google Identity Services ID token against Google's tokeninfo endpoint."""
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": id_token},
+            )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not contact Google to verify sign-in. Please try again.",
+        ) from exc
+
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Google sign-in token.",
+        )
+
+    info = resp.json()
+    if info.get("aud") != expected_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google token audience mismatch.",
+        )
+    if info.get("iss") not in {"accounts.google.com", "https://accounts.google.com"}:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google token issuer.",
+        )
+    if str(info.get("email_verified", "")).lower() != "true":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your Google account email must be verified to sign in.",
+        )
+    if not info.get("email"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account did not return an email address.",
+        )
+    return info
+
+
+@router.get("/oauth/config")
+def get_oauth_config() -> dict:
+    """Return public OAuth client configuration (never returns secrets)."""
+    client_id = get_settings().google_client_id.strip()
+    return {
+        "google_enabled": bool(client_id),
+        "google_client_id": client_id or None,
+    }
+
+
+@router.post("/google", response_model=AuthTokenResponse)
+def google_sign_in(payload: GoogleAuthRequest, db: Session = Depends(get_db)) -> AuthTokenResponse:
+    client_id = get_settings().google_client_id.strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID in Render Environment settings.",
+        )
+
+    info = _verify_google_id_token(payload.credential, client_id)
+    email = str(info["email"]).lower().strip()
+    name = str(info.get("name") or email.split("@")[0]).strip()[:150]
+
+    user = db.query(User).filter(User.email == email).first()
+    if user is None:
+        user = User(
+            name=name,
+            email=email,
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            is_active=True,
+        )
+        db.add(user)
+        db.flush()
+        db.add(UserSettings(user_id=user.id))
+        db.add(ActivityLog(user_id=user.id, action="user_registered_google", details={}))
+        db.commit()
+        db.refresh(user)
+        _profile_agent.get_or_create_profile(db, user)
+        _profile_agent.get_or_create_preferences(db, user.id)
+    else:
+        if not user.is_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account is inactive.")
+        db.add(ActivityLog(user_id=user.id, action="user_logged_in_google", details={}))
+        db.commit()
+
+    token, _jti, expires_at = create_access_token(subject=user.id)
     return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
 
 

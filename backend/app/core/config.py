@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     razorpay_key_secret: str = ""
     pro_plan_price_inr: int = 499
 
+    # Google OAuth 2.0 (Sign in with Google)
+    # Create Web OAuth Client at https://console.cloud.google.com/apis/credentials
+    google_client_id: str = ""
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
