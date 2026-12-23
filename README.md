@@ -3,86 +3,108 @@
 [![ApplyPilot CI](https://github.com/jyotheeswar60/applypilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jyotheeswar60/applypilot/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
 
-A production-ready, multi-user AI-powered job search and application automation SaaS platform tailored for India.
+**ApplyPilot** is a free, production-deployed AI job search and career automation platform built for India's hiring market.
 
-Built with **FastAPI**, **SQLAlchemy**, **PostgreSQL**, **Celery + Redis**, **OpenAI Structured Outputs**, **PyMuPDF**, **python-docx**, **ReportLab**, and **Next.js (TypeScript + Tailwind CSS)**.
+- **Live Website:** [https://applypilot.online](https://applypilot.online)
+- **Live API Health:** [https://api.applypilot.online/health](https://api.applypilot.online/health)
+- **API Docs (Swagger):** [https://api.applypilot.online/docs](https://api.applypilot.online/docs)
+
+Built with **FastAPI**, **SQLAlchemy**, **PostgreSQL 18**, **OpenAI Structured Outputs**, **PyMuPDF**, **python-docx**, **ReportLab**, **GitHub Actions**, and a **pure HTML/CSS/JS frontend** (`web/`) — with an optional **Next.js + TypeScript + Tailwind CSS** dashboard (`frontend/`).
+
+---
+
+## Key Features
+
+- **Resume Intelligence & Management:** Upload PDF or DOCX resumes (validated by size, MIME, and magic bytes), extract structured candidate profiles without inventing facts, download originals, edit any field, and delete resumes cleanly (auto-promoting the next primary resume).
+- **10 Job Platforms & ATS Connectors:**
+  - **Zero-Key Live Discovery:** **Remotive** & **Arbeitnow** official public APIs.
+  - **Configurable ATS & Feeds:** **Greenhouse**, **Lever**, and **Company Career Websites** (SSRF-guarded RSS/Atom & JSON-LD `JobPosting` feeds).
+  - **Compliant Indian Job Boards:** **LinkedIn**, **Naukri**, **Indeed India**, **Wellfound**, and **Internshala** provide direct search links & one-paste manual import (zero scraping or CAPTCHA bypass).
+- **Explainable 0–100% Job Matching:** Transparent weighted scoring — Skills **35%**, Experience **20%**, Title **15%**, Location **10%**, Education **10%**, Salary & Preferences **10%** — plus Indian city alias matching (`Bengaluru` ↔ `Bangalore`, `Gurugram` ↔ `Gurgaon`, `Mumbai` ↔ `Bombay`, `Delhi` ↔ `NCR`).
+- **One-Click Auto-Pilot & Batch Apply:** Discover live jobs, score matches, prepare tailored ATS-ready PDF & DOCX resumes + cover letters + screening answers, and (only when explicitly authorized) submit via authorized ATS APIs while tracking exact **Applied**, **Manual Ready**, **Pending**, and **Failed** counts.
+- **Monthly Walk-In Drives Page:** Dedicated sidebar view filtering walk-in interview drives in any Indian city over the past 7/15/30/60 days, with venue/date/timing capture and direct 30-day walk-in links across Naukri, Indeed, LinkedIn, and Freshersworld.
+- **Automated Daily Checks (Free):** GitHub Actions cron ([`.github/workflows/daily-check.yml`](.github/workflows/daily-check.yml)) triggers `POST /api/v1/jobs/daily-check-all` every day at **8:30 AM IST** (secured by `X-Cron-Secret`) — no Redis cost required on Render Free Tier.
+- **Personal Email Sending (Gmail / SMTP):** Configure your own Gmail App Password / SMTP account in Settings (encrypted at rest) to receive status digests and send explicitly confirmed recruiter emails with tailored Resume & Cover Letter PDFs attached.
+- **Google OAuth 2.0 Sign-In:** Optional Google Identity Services login with server-side ID token verification (`aud`, `iss`, `email_verified`).
+- **Skill Gap Insights & CSV Export:** Highlights top missing skills across matched roles and exports your full Application Tracker to CSV.
 
 ---
 
 ## Core Safety Guarantees
 
-1. **Mandatory Human Approval**: No application is ever submitted without explicit user approval.
-2. **SHA-256 Content-Hash Locking**: Approvals bind to the exact canonical hash of the tailored resume, cover letter, screening answers, and target job. Any edit after approval automatically invalidates the approval and requires fresh sign-off.
-3. **Zero Fabrication**: Resume parsing, tailoring, cover letter generation, and screening answers are grounded strictly in verified candidate facts. Unknown or sensitive declarations (visa sponsorship, legal authorization, notice buyout, exact salary) are flagged `needs_user_input: true`.
-4. **Honest Platform Compliance**: Uses official APIs (Greenhouse, Lever) and permitted public RSS/JSON-LD feeds. Never scrapes, bypasses CAPTCHAs, or pretends unauthorized job-board APIs work. LinkedIn, Naukri, Indeed, Wellfound, and Internshala provide direct discovery URLs + manual job import + manual handoff workflows.
-5. **Prompt-Injection Defense**: External job descriptions and resume text are fenced in untrusted data tags before being sent to OpenAI.
+1. **Mandatory Human Approval:** No application or recruiter email is ever sent without explicit user authorization.
+2. **SHA-256 Content-Hash Locking:** Editing a tailored resume, cover letter, or screening answer after approval automatically invalidates the prior approval and requires fresh sign-off.
+3. **Zero Fabrication:** All tailoring and answers are strictly grounded in verified candidate data; sensitive declarations (visa sponsorship, legal eligibility, missing salary) are flagged for user input.
+4. **Security & Privacy:** `bcrypt` password hashing, JWT revocation on logout, Fernet field encryption (when `ENCRYPTION_KEY` is set), rate limiting, PII-redacting logs, SSRF guards, prompt-injection fencing, and permanent account deletion.
 
 ---
 
-## Architecture — 9 Specialized AI Agents
+## Architecture
 
-| # | Agent | Responsibility | Module |
-|---|-------|---------------|--------|
-| 1 | Resume Intelligence | Parses PDF/DOCX into structured JSON without hallucination | `backend/app/agents/resume_intelligence.py` |
-| 2 | Candidate Profile | Manages editable profiles, encryption, and job preferences | `backend/app/agents/candidate_profile.py` |
-| 3 | Job Discovery | Queries connectors, deduplicates via SHA-256 fingerprint, tracks expiry | `backend/app/agents/job_discovery.py` |
-| 4 | Job Matching | Computes explainable 0–100 score (35/20/15/10/10/10 formula) | `backend/app/agents/job_matching.py` |
-| 5 | Resume Optimization | Reorders & tailors verified skills/projects; exports PDF & DOCX | `backend/app/agents/resume_optimization.py` |
-| 6 | Cover Letter | Generates grounded, personalized cover letters | `backend/app/agents/cover_letter.py` |
-| 7 | Application Preparation | Assembles verified screening answers; flags sensitive/unknown items | `backend/app/agents/application_preparation.py` |
-| 8 | Application Submission | Verifies approval hash, deduplicates, checks active, routes to connector | `backend/app/agents/application_submission.py` |
-| 9 | Application Tracking | Manages full lifecycle status updates, audit logs, and notifications | `backend/app/agents/application_tracking.py` |
+### Specialized AI Agents (`backend/app/agents/`)
+| # | Agent | Module |
+|---|-------|--------|
+| 1 | Resume Intelligence | `resume_intelligence.py` |
+| 2 | Candidate Profile | `candidate_profile.py` |
+| 3 | Job Discovery & Deduplication | `job_discovery.py` |
+| 4 | Job Matching (35/20/15/10/10/10) | `job_matching.py` |
+| 5 | Resume Optimization (PDF & DOCX) | `resume_optimization.py` |
+| 6 | Cover Letter Generator | `cover_letter.py` |
+| 7 | Application Preparation | `application_preparation.py` |
+| 8 | Application Submission | `application_submission.py` |
+| 9 | Application Tracking & Alerts | `application_tracking.py` |
+
+### Project Structure
+```text
+applypilot/
+├── index.html                    # Root entry redirect (GitHub Pages & direct open)
+├── CNAME                         # Custom domain: applypilot.online
+├── web/                          # Pure HTML, CSS & JS SPA (served directly by FastAPI)
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+├── frontend/                     # Optional Next.js + TypeScript + Tailwind dashboard
+├── backend/                      # FastAPI + SQLAlchemy + Alembic + 9 AI Agents + Tests
+│   ├── app/
+│   ├── alembic/
+│   ├── tests/                    # 24 automated pytest tests
+│   ├── Dockerfile
+│   └── requirements.txt
+├── .github/workflows/
+│   ├── ci.yml                    # Runs pytest + Next.js typecheck & build on push/PR
+│   └── daily-check.yml           # Daily 8:30 AM IST job & walk-in check cron
+├── render.yaml                   # Render Blueprint (FastAPI + PostgreSQL)
+├── docker-compose.yml            # Full local stack (Postgres + Redis + Celery + API + UI)
+└── docs/
+    ├── API.md
+    └── DEPLOYMENT.md
+```
 
 ---
 
-## Quick Start (Docker Compose)
+## Local Development
 
-1. Copy environment template:
-   ```bash
-   cp .env.example .env
-   ```
-2. Update `SECRET_KEY` (and optionally `OPENAI_API_KEY`, `ENCRYPTION_KEY`, `GREENHOUSE_DEFAULT_BOARDS`, `LEVER_DEFAULT_COMPANIES`).
-3. Start the entire stack (PostgreSQL, Redis, FastAPI backend, Celery worker, Celery beat, Next.js frontend):
-   ```bash
-   docker compose up --build
-   ```
-4. Access the platform:
-   - **Frontend Dashboard**: http://localhost:3000
-   - **Backend Swagger API Docs**: http://localhost:8000/docs
-   - **ReDoc**: http://localhost:8000/redoc
-   - **Health Check**: http://localhost:8000/health
-
----
-
-## Local Development (Without Docker)
-
-### Prerequisites
-- Python 3.11+
-- Node.js 20+ (LTS)
-- PostgreSQL 15+ (or SQLite URL for quick local testing)
-- Redis 7+ (required for Celery background tasks)
-
-### Backend Setup
+### Option 1 — Quickest (1 Server, Pure HTML/CSS/JS Frontend, No Node.js Required)
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy ..\.env.example .env
-# Edit .env with your DATABASE_URL, SECRET_KEY, and optional OPENAI_API_KEY
-alembic upgrade head
-uvicorn app.main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy ..\.env.example ..\.env
+# Set DATABASE_URL=sqlite:///./ai_job_agent.db and a random SECRET_KEY in ..\.env
+.\.venv\Scripts\uvicorn.exe app.main:app --app-dir . --reload --port 8000
+```
+Open:
+- **Website:** `http://localhost:8000/`
+- **Swagger API Docs:** `http://localhost:8000/docs`
+- **Health Check:** `http://localhost:8000/health`
+
+### Option 2 — Docker Compose (PostgreSQL + Redis + Celery + Next.js)
+```bash
+cp .env.example .env
+docker compose up --build
 ```
 
-### Celery Worker & Beat (Optional, in separate terminals)
-```powershell
-cd backend
-.venv\Scripts\Activate.ps1
-celery -A app.tasks.celery_app.celery_app worker --loglevel=info
-celery -A app.tasks.celery_app.celery_app beat --loglevel=info
-```
-
-### Frontend Setup
+### Option 3 — Optional Next.js Frontend
 ```powershell
 cd frontend
 npm install
@@ -94,33 +116,38 @@ npm run dev
 
 ## Running Automated Tests
 
-All tests run in isolated SQLite with mock connectors and zero real submissions:
+All tests run against isolated SQLite with mock connectors and zero real external submissions:
 
 ```powershell
+# Backend test suite (24 tests)
 cd backend
-pytest -v
-```
+.\.venv\Scripts\python.exe -m pytest -v
 
-Frontend typecheck & production build:
+# Pure JS frontend syntax check
+node --check ..\web\app.js
 
-```powershell
-cd frontend
+# Optional Next.js typecheck & production build
+cd ..\frontend
 npm run typecheck
 npm run build
 ```
 
 ---
 
-## Platform Credentials Guide
+## Production Deployment (`applypilot.online`)
 
-- **OpenAI API**: Create a key at https://platform.openai.com/api-keys and set `OPENAI_API_KEY`. When omitted, the platform runs in transparent `deterministic_fallback` mode.
-- **Greenhouse ATS**: Set `GREENHOUSE_DEFAULT_BOARDS` (e.g., `razorpay,postman`) for free public discovery. Obtain a Job Board / Harvest key in Greenhouse Admin to enable `GREENHOUSE_API_KEY` authorized submissions.
-- **Lever ATS**: Set `LEVER_DEFAULT_COMPANIES` (comma-separated slugs) for free public discovery. Obtain `LEVER_API_KEY` under Lever Settings > Integrations & API.
-- **LinkedIn / Naukri / Indeed / Wellfound / Internshala**: Automated scraping is restricted by their Terms of Service. Use the generated discovery URLs and the **Import Job Manually** button in the Job Discovery page to match & tailor applications legally.
+- **Frontend:** GitHub Pages (`main` / `/ (root)`) with custom domain `applypilot.online` via [`CNAME`](CNAME).
+- **Backend & Database:** Render Blueprint ([`render.yaml`](render.yaml)) serving `https://api.applypilot.online` backed by PostgreSQL 18.
+- **Optional Environment Variables (Render → `applypilot-api` → Environment):**
+  - `OPENAI_API_KEY` — enables OpenAI Structured Outputs (otherwise runs cleanly in `deterministic_fallback` mode).
+  - `ENCRYPTION_KEY` — Fernet key encrypting stored API keys, Gmail App Passwords, phones & salaries at rest.
+  - `GOOGLE_CLIENT_ID` — enables **Sign in with Google** (add `https://applypilot.online` to Authorized JavaScript origins).
+  - `CRON_SECRET` — match this secret in **GitHub → Settings → Secrets → Actions** to enable the automatic **8:30 AM IST** daily job & walk-in check.
+  - `GREENHOUSE_DEFAULT_BOARDS`, `LEVER_DEFAULT_COMPANIES`, `GREENHOUSE_API_KEY`, `LEVER_API_KEY` — configure default ATS boards or authorized apply keys.
 
 ---
 
-## Additional Documentation
+## Documentation & License
 - [API Reference](docs/API.md)
 - [Deployment Guide](docs/DEPLOYMENT.md)
 - [Render Blueprint](render.yaml)
