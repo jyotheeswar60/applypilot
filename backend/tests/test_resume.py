@@ -135,3 +135,72 @@ def test_resume_maker_all_five_templates_pdf_and_docx(client: TestClient) -> Non
         )
         assert docx.status_code == 200, f"DOCX failed for {tid}: {docx.text}"
         assert docx.content.startswith(b"PK\x03\x04")
+
+
+def test_resume_analyze_ats_and_best_roles(client: TestClient) -> None:
+    _, auth = register_and_auth(client, name="ATS User", email="ats@example.com")
+
+    strong_resume = {
+        "full_name": "Ananya Iyer",
+        "email": "ananya@example.com",
+        "phone": "+91 98765 00001",
+        "current_city": "Bengaluru",
+        "summary": "Backend engineer with 3 years building scalable Python APIs and PostgreSQL services.",
+        "skills": {
+            "technical": ["Python", "SQL", "FastAPI", "PostgreSQL", "Docker", "Redis", "REST API", "Git"],
+            "soft": ["Communication", "Problem Solving"],
+        },
+        "experience": [
+            {
+                "title": "Python Backend Developer",
+                "company": "FinTech Labs",
+                "start_date": "2023",
+                "end_date": "Present",
+                "description": "Built FastAPI microservices reducing API latency by 35% for 50000 users.",
+            }
+        ],
+        "projects": [
+            {"name": "TaskQueue", "technologies": ["Python", "Redis"], "description": "Automated batch jobs."}
+        ],
+        "education": [{"degree": "B.Tech CSE", "institution": "NIT Trichy", "end_year": "2022", "grade": "8.9 CGPA"}],
+        "certifications": ["AWS Cloud Practitioner"],
+        "achievements": ["Winner, HackIndia 2022"],
+    }
+
+    classic = client.post(
+        "/api/v1/resume/analyze",
+        headers={"Authorization": auth},
+        json={
+            "template": "classic_ats",
+            "resume_data": strong_resume,
+            "target_job_title": "Python Backend Developer",
+            "job_description": "Looking for Python, FastAPI, PostgreSQL, Docker, and Kubernetes experience.",
+        },
+    )
+    assert classic.status_code == 200, classic.text
+    c_body = classic.json()
+    assert c_body["ats_score"] >= 80
+    assert c_body["template_ats_score"] == 10
+    assert c_body["best_roles"][0]["title"] == "Python Backend Developer"
+    assert "kubernetes" in c_body["missing_keywords"]
+    assert "python" in c_body["matched_keywords"]
+
+    two_col = client.post(
+        "/api/v1/resume/analyze",
+        headers={"Authorization": auth},
+        json={"template": "two_column_pro", "resume_data": strong_resume},
+    )
+    assert two_col.status_code == 200
+    assert two_col.json()["template_ats_score"] == 7
+    assert two_col.json()["template_ats_score"] < c_body["template_ats_score"]
+
+    # Sparse resume must score low and provide actionable tips
+    sparse = client.post(
+        "/api/v1/resume/analyze",
+        headers={"Authorization": auth},
+        json={"template": "classic_ats", "resume_data": {"full_name": "New User"}},
+    )
+    assert sparse.status_code == 200
+    s_body = sparse.json()
+    assert s_body["ats_score"] < 40
+    assert len(s_body["tips"]) >= 3

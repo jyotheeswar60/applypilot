@@ -1135,6 +1135,8 @@
     ]);
     const templates = tplRes.templates || [];
     let activeTpl = "modern_indigo";
+    let targetTitle = "";
+    let targetJd = "";
     const draft = {
       full_name: profile.full_name || state.user?.name || "",
       email: profile.email || state.user?.email || "",
@@ -1150,6 +1152,228 @@
       education: JSON.parse(JSON.stringify(profile.education || [])),
       certifications: [...(profile.certifications || [])],
       achievements: [...(profile.achievements || [])],
+    };
+
+    const TPL_ATS = {
+      classic_ats: [10, "Single-column monochrome layout — maximum compatibility with strict ATS parsers."],
+      modern_indigo: [9, "Single-column structured layout with clear section headings — strong ATS compatibility."],
+      minimal_slate: [9, "Clean single-column typography with standard headings — strong ATS compatibility."],
+      fresher_campus: [9, "Single-column layout highlighting education & projects — strong ATS compatibility."],
+      two_column_pro: [7, "Two-column sidebar looks sharp for recruiter emails; older ATS portals may prefer Classic ATS."],
+    };
+    const ROLE_TAX = [
+      ["Python Backend Developer", ["python", "sql", "fastapi", "django", "flask", "rest api", "postgresql"], ["docker", "redis", "celery", "aws", "git", "linux", "microservices"], ["backend", "api", "python", "server", "database"]],
+      ["Full Stack Developer", ["javascript", "typescript", "react", "node.js", "html", "css", "sql"], ["next.js", "python", "mongodb", "postgresql", "docker", "git", "tailwind", "rest api"], ["full stack", "fullstack", "web", "frontend", "backend"]],
+      ["Frontend Developer", ["html", "css", "javascript", "react", "typescript"], ["next.js", "tailwind", "redux", "vue", "angular", "figma", "git", "responsive"], ["frontend", "ui", "web", "browser", "spa"]],
+      ["Java Backend Developer", ["java", "spring", "spring boot", "sql", "rest api"], ["microservices", "hibernate", "maven", "kafka", "docker", "aws", "git", "kubernetes"], ["java", "spring", "enterprise", "backend"]],
+      ["Data Analyst", ["sql", "excel", "python", "power bi", "tableau"], ["pandas", "numpy", "statistics", "data visualization", "looker", "etl", "r"], ["analyst", "analytics", "dashboard", "reporting", "kpi"]],
+      ["Data Scientist / ML Engineer", ["python", "machine learning", "sql", "pandas", "numpy"], ["scikit-learn", "tensorflow", "pytorch", "nlp", "deep learning", "aws", "docker", "statistics"], ["ml", "model", "ai", "prediction", "data science"]],
+      ["AI / LLM Engineer", ["python", "openai", "llm", "langchain", "fastapi"], ["rag", "vector", "pytorch", "transformers", "docker", "prompt", "embeddings", "sql"], ["ai", "agent", "llm", "generative", "nlp", "genai"]],
+      ["DevOps / Cloud Engineer", ["docker", "kubernetes", "aws", "linux", "ci/cd"], ["terraform", "azure", "gcp", "jenkins", "github actions", "python", "bash", "nginx"], ["devops", "cloud", "infrastructure", "deployment", "sre"]],
+      ["QA / Test Automation Engineer", ["selenium", "testing", "pytest", "cypress", "postman"], ["java", "python", "playwright", "api testing", "jira", "sql", "ci/cd"], ["qa", "quality", "automation", "test", "bug"]],
+      ["Mobile App Developer", ["flutter", "react native", "android", "kotlin", "swift"], ["dart", "firebase", "rest api", "git", "ios", "java", "typescript"], ["mobile", "app", "android", "ios"]],
+      ["Software Engineer (SDE)", ["python", "java", "c++", "javascript", "data structures", "algorithms", "sql"], ["git", "rest api", "docker", "system design", "aws", "react", "linux"], ["software", "engineer", "sde", "developer"]],
+      ["Business Analyst", ["sql", "excel", "requirements", "stakeholder", "power bi"], ["jira", "agile", "scrum", "tableau", "communication", "documentation"], ["business", "requirement", "process", "client"]],
+      ["Product Manager", ["product", "roadmap", "agile", "analytics", "sql"], ["jira", "figma", "stakeholder", "user research", "kpi", "communication"], ["product", "feature", "launch", "strategy"]],
+      ["UI/UX Designer", ["figma", "ui", "ux", "wireframing", "prototyping"], ["adobe xd", "sketch", "user research", "css", "html", "design system"], ["design", "designer", "usability", "prototype"]],
+      ["Cybersecurity Analyst", ["security", "linux", "networking", "siem", "vulnerability"], ["python", "owasp", "firewall", "penetration testing", "wireshark"], ["cyber", "security", "soc", "incident"]],
+      ["Technical Support / Cloud Support", ["linux", "sql", "troubleshooting", "communication", "networking"], ["aws", "jira", "python", "customer support", "itil", "ticketing"], ["support", "troubleshoot", "incident", "ticket"]],
+      ["Graduate Trainee / Software Intern", ["python", "java", "c", "c++", "javascript", "html", "sql"], ["git", "react", "communication", "problem solving", "data structures", "oop"], ["intern", "fresher", "graduate", "trainee", "campus"]],
+    ];
+    const ACTION_VERBS = ["built", "developed", "designed", "created", "implemented", "led", "managed", "improved", "reduced", "increased", "optimized", "deployed", "automated", "launched", "analyzed", "delivered", "architected", "engineered", "streamlined", "migrated", "integrated", "tested", "resolved"];
+    const STOP_WORDS = new Set(["the", "and", "for", "with", "that", "this", "from", "will", "have", "has", "are", "was", "were", "your", "you", "our", "about", "into", "over", "more", "than", "such", "also", "able", "work", "working", "team", "years", "year", "experience", "role", "job", "using", "strong", "good", "knowledge", "skills", "skill", "ability", "required", "preferred", "plus", "must", "should", "need", "needs", "looking", "candidate", "candidates", "company", "responsibilities", "requirements", "qualifications", "degree", "bachelor", "master", "india", "remote", "hybrid", "onsite", "full", "time", "part", "build", "make", "help"]);
+
+    const hasTerm = (blob, skillSet, term) => {
+      const t = term.toLowerCase().trim();
+      if (!t) return false;
+      if (skillSet.has(t)) return true;
+      if (/[+#./]/.test(t)) return blob.includes(t);
+      return new RegExp(`(?<![a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9])`).test(blob);
+    };
+    const fmtSkill = (s) => (s.length <= 3 ? s.toUpperCase() : s.replace(/\b\w/g, (c) => c.toUpperCase()));
+
+    const analyzeLocal = () => {
+      const tech = draft.skills.technical.map((s) => s.trim()).filter(Boolean);
+      const soft = draft.skills.soft.map((s) => s.trim()).filter(Boolean);
+      const skillSet = new Set([...tech, ...soft].map((s) => s.toLowerCase()));
+      const bulletSources = [
+        ...draft.experience.map((e) => `${e.title || ""} ${e.company || ""} ${e.description || ""}`),
+        ...draft.projects.map((p) => `${p.name || ""} ${(p.technologies || []).join(" ")} ${p.description || ""}`),
+      ];
+      const blob = [draft.full_name, draft.summary, ...tech, ...soft, ...bulletSources, ...draft.education.map((e) => `${e.degree || ""} ${e.institution || ""}`), ...draft.certifications, ...draft.achievements].join(" ").toLowerCase();
+
+      const contactFlags = [["name", !!draft.full_name.trim()], ["email", !!draft.email.trim()], ["phone", !!draft.phone.trim()], ["city", !!draft.current_city.trim()]];
+      const contactOk = contactFlags.filter(([, ok]) => ok).length;
+      const contactPts = Math.round((contactOk / 4) * 15);
+
+      const hasSum = draft.summary.trim().length >= 25;
+      const hasSk = tech.length + soft.length >= 1;
+      const hasEP = draft.experience.length > 0 || draft.projects.length > 0;
+      const hasEdu = draft.education.length > 0;
+      const secCnt = [hasSum, hasSk, hasEP, hasEdu].filter(Boolean).length;
+      const secPts = secCnt * 5;
+
+      const skTotal = tech.length + soft.length;
+      const skPts = skTotal >= 10 ? 20 : Math.min(20, skTotal * 2);
+
+      const bBlob = bulletSources.join(" ").toLowerCase();
+      const numHits = (bBlob.match(/\b\d+(?:\.\d+)?%?\+?\b/g) || []).length;
+      const verbHits = ACTION_VERBS.filter((v) => new RegExp(`\\b${v}\\b`).test(bBlob)).length;
+      const impactPts = Math.min(8, numHits * 2) + Math.min(7, verbHits * 2);
+
+      const [tplPts, tplNote] = TPL_ATS[activeTpl] || TPL_ATS.modern_indigo;
+
+      // Target job / JD keyword matching
+      const combined = `${targetTitle} ${targetJd}`.toLowerCase();
+      let targetKws = [];
+      if (combined.trim()) {
+        const known = new Set();
+        ROLE_TAX.forEach(([, c, b]) => { c.forEach((x) => known.add(x)); b.forEach((x) => known.add(x)); });
+        const matchedKnown = [...known].filter((k) => hasTerm(combined, new Set(), k)).sort();
+        const freq = {};
+        (combined.match(/[a-z][a-z0-9+#.-]{2,}/g) || []).forEach((tok) => {
+          if (!STOP_WORDS.has(tok) && !/^\d+$/.test(tok)) freq[tok] = (freq[tok] || 0) + 1;
+        });
+        const extra = Object.entries(freq)
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .filter(([tok, cnt]) => (cnt >= 2 || targetTitle.toLowerCase().includes(tok)) && !matchedKnown.includes(tok))
+          .slice(0, 10)
+          .map(([tok]) => tok);
+        targetKws = [...new Set([...matchedKnown, ...extra])].slice(0, 20);
+      }
+      const matchedKw = [];
+      const missingKw = [];
+      let alignPts = 0;
+      let alignDetail = "Paste a target job title or JD to score exact keyword alignment.";
+      if (targetKws.length) {
+        targetKws.forEach((kw) => (hasTerm(blob, skillSet, kw) ? matchedKw.push(kw) : missingKw.push(kw)));
+        alignPts = Math.round((matchedKw.length / targetKws.length) * 20);
+        alignDetail = `Matched ${matchedKw.length} of ${targetKws.length} keywords from target role/JD.`;
+      } else {
+        const extras = (draft.experience.length ? 1 : 0) + (draft.projects.length ? 1 : 0) + (draft.certifications.length ? 1 : 0) + (draft.achievements.length ? 1 : 0);
+        alignPts = extras * 5;
+      }
+
+      const ats_score = Math.max(0, Math.min(100, contactPts + secPts + skPts + impactPts + tplPts + alignPts));
+      const ats_grade = ats_score >= 80 ? "Strong ATS Ready" : ats_score >= 65 ? "Good" : ats_score >= 45 ? "Needs Work" : "Incomplete";
+
+      const roles = ROLE_TAX.map(([title, core, bonus, kws]) => {
+        const mc = core.filter((s) => hasTerm(blob, skillSet, s));
+        const mb = bonus.filter((s) => hasTerm(blob, skillSet, s));
+        const kh = kws.filter((k) => hasTerm(blob, skillSet, k));
+        let fit = Math.round((mc.length / core.length) * 65 + (mb.length / bonus.length) * 25 + (kh.length / kws.length) * 10);
+        if (title === "Graduate Trainee / Software Intern" && !draft.experience.length && hasEdu) fit = Math.min(98, fit + 12);
+        fit = Math.max(0, Math.min(98, fit));
+        const allM = [...new Set([...mc, ...mb])];
+        return {
+          title,
+          fit_score: fit,
+          matched_skills: allM.slice(0, 6).map(fmtSkill),
+          missing_skills: core.filter((s) => !mc.includes(s)).slice(0, 4).map(fmtSkill),
+          reason: allM.length ? `Matches ${allM.slice(0, 4).map(fmtSkill).join(", ")}.` : "Add relevant skills to improve fit for this role.",
+        };
+      }).sort((a, b) => b.fit_score - a.fit_score || a.title.localeCompare(b.title));
+      const best_roles = roles.filter((r) => r.fit_score > 0).slice(0, 5);
+
+      const tips = [];
+      const missC = contactFlags.filter(([, ok]) => !ok).map(([n]) => n);
+      if (missC.length) tips.push(`Add missing contact details: ${missC.join(", ")}.`);
+      if (!hasSum) tips.push("Write a concise 2–3 line Professional Summary.");
+      if (skTotal < 6) tips.push("List at least 6–10 verified technical & soft skills.");
+      if (!hasEP) tips.push("Add at least one experience role or project.");
+      if (hasEP && numHits === 0) tips.push("Add real measurable numbers where known (users, %, hours saved).");
+      if (activeTpl === "two_column_pro") tips.push("For strict MNC/portal ATS uploads, also export using Classic ATS (10/10).");
+      if (missingKw.length) tips.push(`Target JD keywords missing (only add if accurate): ${missingKw.slice(0, 5).join(", ")}.`);
+
+      return {
+        ats_score,
+        ats_grade,
+        template_ats_score: tplPts,
+        template_note: tplNote,
+        breakdown: [
+          { label: "Contact Info", score: contactPts, max_score: 15 },
+          { label: "Section Coverage", score: secPts, max_score: 20 },
+          { label: "Skills & Keywords", score: skPts, max_score: 20 },
+          { label: "Impact & Action Verbs", score: impactPts, max_score: 15 },
+          { label: "Template Readability", score: tplPts, max_score: 10 },
+          { label: "Role / JD Alignment", score: alignPts, max_score: 20, detail: alignDetail },
+        ],
+        best_roles: best_roles.length ? best_roles : roles.slice(0, 3),
+        matched_keywords: matchedKw,
+        missing_keywords: missingKw,
+        tips: tips.slice(0, 5),
+      };
+    };
+
+    const renderAtsPanel = (report) => {
+      const box = $("#rm-ats-panel");
+      if (!box) return;
+      const ringCls = report.ats_score >= 75 ? "good" : report.ats_score >= 50 ? "mid" : "low";
+      const badgeCls = report.ats_score >= 75 ? "badge-approved" : report.ats_score >= 50 ? "badge-waiting_for_approval" : "badge-rejected";
+      box.innerHTML = `
+        <div class="rm-ats-grid">
+          <div class="rm-ats-score-box">
+            <div class="rm-ats-ring ${ringCls}">${report.ats_score}</div>
+            <div><span class="badge ${badgeCls}">${esc(report.ats_grade)}</span></div>
+            <div style="font-size:11px;color:#475569;margin-top:8px;">
+              <strong>Template ATS: ${report.template_ats_score}/10</strong><br/>
+              <span style="color:#64748b;">${esc(report.template_note)}</span>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:#312e81;margin-bottom:8px;">Best-Suited Job Titles for Your Resume</div>
+            ${(report.best_roles || [])
+              .map(
+                (r) => `<div class="rm-role-row">
+                  <div style="min-width:0;">
+                    <strong style="font-size:13px;color:#0f172a;">${esc(r.title)}</strong>
+                    <div style="font-size:11px;color:#64748b;margin-top:1px;">${esc(r.reason)}</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                    <span class="badge ${r.fit_score >= 60 ? "badge-approved" : r.fit_score >= 30 ? "badge-waiting_for_approval" : "badge-prepared"}">${r.fit_score}% Fit</span>
+                    <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 7px;font-size:10px;" data-use-role="${esc(r.title)}">Target</button>
+                  </div>
+                </div>`
+              )
+              .join("")}
+          </div>
+
+          <div>
+            <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:#312e81;margin-bottom:8px;">ATS Score Breakdown</div>
+            ${(report.breakdown || [])
+              .map(
+                (b) => `<div class="rm-bar-row">
+                  <span>${esc(b.label)}</span>
+                  <div class="rm-bar-track"><div class="rm-bar-fill" style="width:${Math.round((b.score / b.max_score) * 100)}%;"></div></div>
+                  <strong style="text-align:right;">${b.score}/${b.max_score}</strong>
+                </div>`
+              )
+              .join("")}
+            ${
+              (report.matched_keywords || []).length || (report.missing_keywords || []).length
+                ? `<div style="margin-top:8px;font-size:11px;">
+                    ${(report.matched_keywords || []).length ? `<div><strong>Matched JD:</strong> ${report.matched_keywords.slice(0, 8).map((k) => `<span class="rm-kw-chip rm-kw-hit">${esc(k)}</span>`).join("")}</div>` : ""}
+                    ${(report.missing_keywords || []).length ? `<div style="margin-top:4px;"><strong>Missing JD:</strong> ${report.missing_keywords.slice(0, 8).map((k) => `<span class="rm-kw-chip rm-kw-miss">${esc(k)}</span>`).join("")}</div>` : ""}
+                  </div>`
+                : ""
+            }
+            ${
+              (report.tips || []).length
+                ? `<ul style="margin:8px 0 0 15px;font-size:11px;color:#475569;line-height:1.45;">${report.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+      box.querySelectorAll("[data-use-role]").forEach((btn) => {
+        btn.onclick = () => {
+          targetTitle = btn.dataset.useRole;
+          const inp = $("#rm-target-title");
+          if (inp) inp.value = targetTitle;
+          renderAtsPanel(analyzeLocal());
+        };
+      });
     };
 
     const renderSheet = () => {
@@ -1208,6 +1432,7 @@
           <div class="rm-body">${bodyOrder}</div>
         `;
       }
+      renderAtsPanel(analyzeLocal());
     };
 
     root.innerHTML = `
@@ -1239,6 +1464,28 @@
               )
               .join("")}
           </div>
+        </div>
+
+        <!-- Live ATS Score & Best-Suited Job Titles -->
+        <div class="card rm-ats-card stack">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <h3 style="font-size:16px;margin:0;">ATS Score &amp; Suited Job Titles</h3>
+              <p style="font-size:12px;color:#475569;margin-top:2px;">Updates live as you edit your resume or switch templates. Optionally paste a job description to score exact keyword match.</p>
+            </div>
+            <button type="button" id="rm-analyze-btn" class="btn btn-primary btn-sm">Check ATS for Job</button>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div>
+              <label class="field-label" for="rm-target-title">Target Job Title (optional)</label>
+              <input id="rm-target-title" class="input" placeholder="e.g. Python Backend Developer" value="${esc(targetTitle)}" />
+            </div>
+            <div>
+              <label class="field-label" for="rm-target-jd">Paste Job Description (optional)</label>
+              <input id="rm-target-jd" class="input" placeholder="Paste key JD requirements to check keyword match..." value="${esc(targetJd)}" />
+            </div>
+          </div>
+          <div id="rm-ats-panel"></div>
         </div>
 
         <!-- Split Editor + Live Preview -->
@@ -1370,6 +1617,36 @@
     $("#rm-soft").oninput = (e) => { draft.skills.soft = e.target.value.split(",").map((s) => s.trim()).filter(Boolean); renderSheet(); };
     $("#rm-certs").oninput = (e) => { draft.certifications = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean); renderSheet(); };
     $("#rm-achs").oninput = (e) => { draft.achievements = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean); renderSheet(); };
+
+    // Wire live Target Job / JD ATS check
+    $("#rm-target-title").oninput = (e) => { targetTitle = e.target.value; renderAtsPanel(analyzeLocal()); };
+    $("#rm-target-jd").oninput = (e) => { targetJd = e.target.value; renderAtsPanel(analyzeLocal()); };
+    $("#rm-analyze-btn").onclick = async () => {
+      const btn = $("#rm-analyze-btn");
+      btn.disabled = true;
+      btn.textContent = "Scoring...";
+      try {
+        if (state.previewMode) {
+          renderAtsPanel(analyzeLocal());
+        } else {
+          const report = await api("/resume/analyze", {
+            method: "POST",
+            body: JSON.stringify({
+              template: activeTpl,
+              resume_data: draft,
+              target_job_title: targetTitle.trim(),
+              job_description: targetJd.trim(),
+            }),
+          });
+          renderAtsPanel(report);
+        }
+      } catch (_err) {
+        renderAtsPanel(analyzeLocal());
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Check ATS for Job";
+      }
+    };
 
     $("#rm-add-exp").onclick = () => { draft.experience.push({ title: "", company: "", start_date: "", end_date: "", description: "" }); renderDynamicLists(); renderSheet(); };
     $("#rm-add-proj").onclick = () => { draft.projects.push({ name: "", technologies: [], description: "" }); renderDynamicLists(); renderSheet(); };

@@ -1630,4 +1630,84 @@ tr:hover td {
   .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rm-layout { grid-template-columns: 1fr; }
   .rm-preview-wrap { position: static; }
+  .rm-ats-grid { grid-template-columns: 1fr !important; }
 }
+
+/* ---------- Resume Maker ATS Score & Suited Roles Panel ---------- */
+.rm-ats-card {
+  border-color: #c7d2fe;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+}
+.rm-ats-grid {
+  display: grid;
+  grid-template-columns: 200px 1.25fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.rm-ats-score-box {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+}
+.rm-ats-ring {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 800;
+  margin-bottom: 8px;
+  border: 6px solid #cbd5e1;
+  color: #0f172a;
+  background: #fff;
+}
+.rm-ats-ring.good { border-color: #10b981; color: #047857; }
+.rm-ats-ring.mid { border-color: #f59e0b; color: #b45309; }
+.rm-ats-ring.low { border-color: #ef4444; color: #b91c1c; }
+.rm-role-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.rm-role-row + .rm-role-row {
+  margin-top: 6px;
+}
+.rm-bar-row {
+  display: grid;
+  grid-template-columns: 122px 1fr 44px;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+  color: #334155;
+  margin-bottom: 5px;
+}
+.rm-bar-track {
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.rm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+}
+.rm-kw-chip {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin: 2px 3px 0 0;
+}
+.rm-kw-hit { background: #dcfce7; color: #166534; }
+.rm-kw-miss { background: #fee2e2; color: #991b1b; }

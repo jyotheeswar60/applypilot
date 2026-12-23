@@ -23,6 +23,7 @@ from app.services.document_generator import (
     generate_resume_pdf,
 )
 from app.services.document_parser import DocumentValidationError, extract_resume_text
+from app.services.resume_analyzer import analyze_resume_ats
 
 router = APIRouter(prefix="/resume", tags=["Resume & Profile"])
 _resume_agent = ResumeIntelligenceAgent()
@@ -133,6 +134,27 @@ def build_resume_document(
         content=content,
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}_{tpl}.pdf"'},
+    )
+
+
+class ResumeAnalyzeRequest(BaseModel):
+    template: str = Field(default="modern_indigo", max_length=40)
+    resume_data: dict
+    target_job_title: str = Field(default="", max_length=150)
+    job_description: str = Field(default="", max_length=15000)
+
+
+@router.post("/analyze")
+def analyze_resume_for_ats(
+    payload: ResumeAnalyzeRequest,
+    _current_user: User = Depends(get_current_user),
+) -> dict:
+    """Compute ATS readiness score (0-100), suited job titles, and target JD keyword match."""
+    return analyze_resume_ats(
+        resume_data=payload.resume_data,
+        template=payload.template,
+        target_job_title=payload.target_job_title,
+        job_description=payload.job_description,
     )
 
 
