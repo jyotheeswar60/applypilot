@@ -117,6 +117,49 @@ def download_original_resume(
     )
 
 
+@router.delete("/{resume_id}")
+def delete_resume(
+    resume_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Permanently delete a stored resume belonging to the authenticated user."""
+    resume = (
+        db.query(Resume)
+        .filter(Resume.id == resume_id, Resume.user_id == current_user.id)
+        .first()
+    )
+    if resume is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
+
+    was_primary = resume.is_primary
+    filename = resume.filename
+    get_storage().delete(resume.original_file_url)
+    db.delete(resume)
+    db.flush()
+
+    # Promote newest remaining resume if the deleted one was primary
+    if was_primary:
+        replacement = (
+            db.query(Resume)
+            .filter(Resume.user_id == current_user.id)
+            .order_by(Resume.created_at.desc())
+            .first()
+        )
+        if replacement is not None:
+            replacement.is_primary = True
+
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="resume_deleted",
+            details={"resume_id": resume_id, "filename": filename},
+        )
+    )
+    db.commit()
+    return {"message": f"Deleted resume '{filename}'."}
+
+
 @router.get("/profile", response_model=CandidateProfileOut)
 def get_candidate_profile(
     current_user: User = Depends(get_current_user),

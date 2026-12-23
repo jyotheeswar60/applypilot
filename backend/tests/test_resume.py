@@ -72,3 +72,26 @@ def test_upload_docx_extracts_and_updates_profile(client: TestClient) -> None:
     profile = client.get("/api/v1/resume/profile", headers={"Authorization": auth})
     assert profile.status_code == 200
     assert "PostgreSQL" in profile.json()["skills"]["technical"]
+
+
+def test_delete_resume_and_user_isolation(client: TestClient) -> None:
+    _, auth_a = register_and_auth(client, name="Owner A", email="ownera@example.com")
+    _, auth_b = register_and_auth(client, name="Other B", email="otherb@example.com")
+    docx_bytes = _make_sample_docx()
+    mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    r1 = client.post("/api/v1/resume/upload", headers={"Authorization": auth_a}, files={"file": ("r1.docx", docx_bytes, mime)})
+    r2 = client.post("/api/v1/resume/upload", headers={"Authorization": auth_a}, files={"file": ("r2.docx", docx_bytes, mime)})
+    assert r1.status_code == 201 and r2.status_code == 201
+    id1, id2 = r1.json()["id"], r2.json()["id"]
+
+    # Another user MUST NOT delete Owner A's resume
+    assert client.delete(f"/api/v1/resume/{id2}", headers={"Authorization": auth_b}).status_code == 404
+
+    # Deleting primary resume promotes the remaining resume to primary
+    del_resp = client.delete(f"/api/v1/resume/{id2}", headers={"Authorization": auth_a})
+    assert del_resp.status_code == 200
+    remaining = client.get("/api/v1/resume/list", headers={"Authorization": auth_a}).json()
+    assert len(remaining) == 1
+    assert remaining[0]["id"] == id1
+    assert remaining[0]["is_primary"] is True

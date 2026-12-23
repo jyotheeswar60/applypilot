@@ -161,6 +161,12 @@
       if (method === "PUT") { Object.assign(d.profile, body); saveDemo(d); }
       return d.profile;
     }
+    if (path.startsWith("/resume/") && method === "DELETE") {
+      const id = path.split("/")[2];
+      d.resumes = (d.resumes || []).filter((r) => r.id !== id);
+      saveDemo(d);
+      return { message: "Resume deleted." };
+    }
     if (path === "/resume/list") return d.resumes;
     if (path === "/preferences") {
       if (method === "PUT") { Object.assign(d.preferences, body); saveDemo(d); }
@@ -950,7 +956,10 @@
                   .map(
                     (r) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #f1f5f9;font-size:13px;">
                       <div><strong>${esc(r.filename)}</strong> <span style="color:#64748b;font-size:12px;">${(r.file_size_bytes / 1024).toFixed(1)} KB · ${esc(r.ai_mode)}${r.is_primary ? " · Primary" : ""}</span></div>
-                      <button class="btn btn-secondary btn-sm" data-dl-resume="${esc(r.id)}" data-dl-name="${esc(r.filename)}">⬇ Download</button>
+                      <div style="display:flex;gap:8px;">
+                        <button class="btn btn-secondary btn-sm" data-dl-resume="${esc(r.id)}" data-dl-name="${esc(r.filename)}">⬇ Download</button>
+                        <button class="btn btn-danger btn-sm" data-del-resume="${esc(r.id)}" data-del-name="${esc(r.filename)}">🗑 Delete</button>
+                      </div>
                     </div>`
                   )
                   .join("")}
@@ -1040,6 +1049,19 @@
         downloadFile(`/resume/${btn.dataset.dlResume}/download`, btn.dataset.dlName).catch((err) => {
           $("#prof-msg").innerHTML = alertHtml("error", err.message);
         });
+    });
+
+    root.querySelectorAll("[data-del-resume]").forEach((btn) => {
+      btn.onclick = async () => {
+        const name = btn.dataset.delName;
+        if (!confirm(`Delete resume "${name}" permanently?`)) return;
+        try {
+          const res = await api(`/resume/${btn.dataset.delResume}`, { method: "DELETE" });
+          renderProfile(root, alertHtml("success", res.message || `Deleted "${name}".`));
+        } catch (err) {
+          $("#prof-msg").innerHTML = alertHtml("error", err.message);
+        }
+      };
     });
 
     $("#profile-form").onsubmit = async (e) => {
