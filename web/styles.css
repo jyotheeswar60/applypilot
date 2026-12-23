@@ -611,62 +611,204 @@ a:hover {
   line-height: 1.55;
 }
 
-/* Pricing */
+/* Pricing — Clean Sky-Blue SaaS Reference Style */
+.band-pricing {
+  background: #eaf6fd;
+  border-top: 1px solid #d7ecfa;
+  border-bottom: 1px solid #d7ecfa;
+}
 .pricing-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 24px;
+  align-items: stretch;
 }
 .price-card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 30px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 32px 28px;
   background: #fff;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.06);
   display: flex;
   flex-direction: column;
 }
 .price-card.featured {
-  border: 2px solid var(--brand);
-  box-shadow: var(--shadow-lg);
+  border: 2px solid #2b9ad6;
+  box-shadow: 0 14px 36px rgba(43, 154, 214, 0.16);
   position: relative;
+  transform: translateY(-6px);
 }
 .price-pill {
   position: absolute;
-  top: -12px;
-  right: 24px;
-  background: var(--brand);
+  top: -1px;
+  right: 18px;
+  background: #2b9ad6;
   color: #fff;
   font-size: 11px;
   font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 999px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 5px 14px;
+  border-radius: 0 0 8px 8px;
+}
+.price-tier {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0b1220;
+}
+.price-tier.accent {
+  color: #2b9ad6;
 }
 .price-amount {
   font-size: 36px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  margin: 14px 0 4px;
+  margin: 6px 0 8px;
+  color: #0b1220;
 }
 .price-amount span {
+  font-size: 15px;
+  font-weight: 600;
+  color: #64748b;
+}
+.price-sub {
   font-size: 14px;
-  font-weight: 500;
-  color: var(--muted);
+  color: #475569;
+  margin-bottom: 20px;
+}
+.btn-pill {
+  border-radius: 999px;
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 700;
+  width: 100%;
+  margin-bottom: 24px;
+}
+.btn-slate {
+  background: #475569;
+  color: #fff;
+}
+.btn-slate:hover:not(:disabled) {
+  background: #334155;
+}
+.btn-sky {
+  background: #2b9ad6;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(43, 154, 214, 0.25);
+}
+.btn-sky:hover:not(:disabled) {
+  background: #2284ba;
+}
+.price-included {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0b1220;
+  margin-bottom: 12px;
 }
 .price-list {
   list-style: none;
-  margin: 20px 0 26px;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--ink-2);
+  gap: 11px;
+  font-size: 14px;
+  color: #334155;
   flex: 1;
+}
+.price-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
 }
 .price-list li::before {
   content: "✓";
-  color: var(--success);
+  color: #16a34a;
   font-weight: 800;
-  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+/* Sign Up Underline Inputs & Social OAuth Row */
+.auth-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.u-field {
+  position: relative;
+}
+.u-field label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 2px;
+}
+.u-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1.8px solid #2b9ad6;
+  border-radius: 0;
+  padding: 9px 32px 9px 0;
+  font-size: 14px;
+  color: #0f172a;
+  background: transparent;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+.u-input:focus {
+  border-bottom-color: #0284c7;
+}
+.pw-toggle {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+}
+.pw-toggle:hover {
+  color: #0f172a;
+}
+.or-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 18px 0 14px;
+}
+.or-divider::before,
+.or-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+.social-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.social-btn {
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.social-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
 }
 
 /* FAQ */

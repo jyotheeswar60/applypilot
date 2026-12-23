@@ -10,7 +10,7 @@
     />
     <!-- Production backend URL used automatically on applypilot.online / github.io (localhost still uses :8000) -->
     <meta name="applypilot-api-url" content="https://api.applypilot.online" />
-    <link rel="stylesheet" href="./styles.css?v=2" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
   </head>
   <body>
     <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
@@ -306,56 +306,58 @@
       </section>
 
       <!-- Pricing Section -->
-      <section id="pricing" class="band">
+      <section id="pricing" class="band band-pricing">
         <div class="container">
           <div class="sec-head">
             <div class="sec-kicker">Pricing</div>
             <h2>Simple, transparent plans</h2>
-            <p>Start free and self-host or upgrade when your job search scales.</p>
+            <p>Start free and unlock unlimited AI-powered career tools when you need them.</p>
           </div>
 
           <div class="pricing-grid">
             <div class="price-card">
-              <h3>Starter</h3>
-              <p style="font-size:13px;color:var(--muted);">For active individual job seekers</p>
-              <div class="price-amount">₹0 <span>/ forever</span></div>
+              <div class="price-tier">Starter</div>
+              <div class="price-amount">Free</div>
+              <p class="price-sub">Get started with essential tools.</p>
+              <button class="btn btn-slate btn-pill" data-auth-mode="register">Get Started</button>
+              <div class="price-included">Included:</div>
               <ul class="price-list">
-                <li>PDF &amp; DOCX resume parsing</li>
-                <li>Live Remotive &amp; Arbeitnow discovery</li>
-                <li>Greenhouse &amp; Lever public boards</li>
-                <li>Weighted 0–100% compatibility scoring</li>
-                <li>Approval queue &amp; lifecycle tracker</li>
+                <li>Analytics &amp; Match Dashboard</li>
+                <li>PDF &amp; DOCX Resume Parsing</li>
+                <li>Live Remotive &amp; Arbeitnow Jobs</li>
+                <li>Cover Letter Generator</li>
+                <li>Approval Queue &amp; Tracker</li>
               </ul>
-              <button class="btn btn-secondary" data-auth-mode="register">Start Free</button>
             </div>
 
             <div class="price-card featured">
-              <span class="price-pill">Most Popular</span>
-              <h3>Pro</h3>
-              <p style="font-size:13px;color:var(--muted);">With OpenAI Structured Outputs &amp; alerts</p>
-              <div class="price-amount">₹499 <span>/ month</span></div>
+              <span class="price-pill">Popular</span>
+              <div class="price-tier accent">ApplyPilot &infin;</div>
+              <div class="price-amount">&#8377;499<span>/month</span></div>
+              <p class="price-sub">Unlock unlimited potential.</p>
+              <button class="btn btn-sky btn-pill" data-auth-mode="register">Upgrade to &infin;</button>
+              <div class="price-included">Included:</div>
               <ul class="price-list">
                 <li>Everything in Starter</li>
-                <li>OpenAI-enhanced resume &amp; cover letters</li>
-                <li>Batch prepare &amp; approve workflows</li>
-                <li>Skill gap insights across matched roles</li>
-                <li>SMTP email alerts &amp; CSV exports</li>
+                <li>Unlimited Resume Optimization</li>
+                <li>Unlimited Cover Letter Generator</li>
+                <li>Batch Prepare &amp; Apply by Location</li>
+                <li>Personal Gmail / SMTP &amp; CSV Exports</li>
               </ul>
-              <button class="btn btn-primary" data-auth-mode="register">Get Started with Pro</button>
             </div>
 
             <div class="price-card">
-              <h3>Teams &amp; Colleges</h3>
-              <p style="font-size:13px;color:var(--muted);">For placement cells &amp; career coaches</p>
-              <div class="price-amount">Custom</div>
+              <div class="price-tier">Business</div>
+              <div class="price-amount">Contact Us</div>
+              <p class="price-sub">Tailored solutions for teams.</p>
+              <a href="mailto:support@applypilot.online" class="btn btn-slate btn-pill">Contact Sales</a>
+              <div class="price-included">Included:</div>
               <ul class="price-list">
-                <li>Dedicated PostgreSQL &amp; Redis deployment</li>
-                <li>Authorized ATS partner integrations</li>
-                <li>Centralized audit &amp; compliance logs</li>
-                <li>Custom company career RSS feeds</li>
-                <li>Priority onboarding &amp; support</li>
+                <li>Everything in Pro</li>
+                <li>Multiple User Accounts</li>
+                <li>Authorized ATS Partner Integrations</li>
+                <li>Dedicated 24/7 Support</li>
               </ul>
-              <a href="mailto:support@applypilot.in" class="btn btn-secondary">Contact Sales</a>
             </div>
           </div>
         </div>
@@ -578,6 +580,6 @@
       </div>
     </div>
 
-    <script src="./app.js?v=2"></script>
+    <script src="./app.js?v=3"></script>
   </body>
 </html>

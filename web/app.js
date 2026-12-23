@@ -442,26 +442,75 @@
         }
       };
     } else if (mode === "register") {
-      $("#auth-title").textContent = "Create your account";
-      $("#auth-subtitle").textContent = "Start matching & tailoring applications in minutes";
+      $("#auth-title").textContent = "Sign Up";
+      $("#auth-subtitle").textContent = "";
+      const eyeSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
       form.innerHTML = `
-        <div><label class="field-label">Full Name</label><input id="a-name" required minlength="2" class="input" placeholder="Aarav Sharma" /></div>
-        <div><label class="field-label">Email</label><input id="a-email" type="email" required class="input" placeholder="aarav@example.com" /></div>
-        <div><label class="field-label">Phone (Optional)</label><input id="a-phone" class="input" placeholder="+91 98765 43210" /></div>
-        <div><label class="field-label">Password</label><input id="a-pass" type="password" required minlength="8" class="input" placeholder="Minimum 8 characters" /></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Create Account</button>
+        <div class="auth-row-2">
+          <div class="u-field"><label>First Name</label><input id="a-fname" required class="u-input" /></div>
+          <div class="u-field"><label>Last Name</label><input id="a-lname" class="u-input" /></div>
+        </div>
+        <div class="u-field"><label>Email address</label><input id="a-email" type="email" required class="u-input" /></div>
+        <div class="u-field">
+          <label>Password</label>
+          <input id="a-pass" type="password" required minlength="8" class="u-input" />
+          <button type="button" class="pw-toggle" data-pw-target="a-pass" aria-label="Toggle password">${eyeSvg}</button>
+        </div>
+        <div class="u-field">
+          <label>Confirm Password</label>
+          <input id="a-cpass" type="password" required minlength="8" class="u-input" />
+          <button type="button" class="pw-toggle" data-pw-target="a-cpass" aria-label="Toggle confirm password">${eyeSvg}</button>
+        </div>
+        <button type="submit" class="btn btn-sky btn-pill" style="margin:10px 0 0;">Create Account</button>
+        <div class="or-divider">OR</div>
+        <div class="social-row">
+          <button type="button" class="social-btn" data-oauth="Google" aria-label="Sign up with Google">
+            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.1-1.6H12z"/></svg>
+          </button>
+          <button type="button" class="social-btn" data-oauth="GitHub" aria-label="Sign up with GitHub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#0f172a"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49v-1.7c-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.9 1.56 2.35 1.11 2.92.85.09-.66.35-1.11.64-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.7 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.4.2 2.44.1 2.7.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9v2.82c0 .27.18.6.69.49A10.27 10.27 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
+          </button>
+          <button type="button" class="social-btn" data-oauth="LinkedIn" aria-label="Sign up with LinkedIn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#0A66C2"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.34 18.34H5.67V9.67h2.67v8.67zM7 8.5a1.55 1.55 0 1 1 0-3.1 1.55 1.55 0 0 1 0 3.1zm11.34 9.84h-2.67v-4.22c0-1-.02-2.3-1.4-2.3-1.4 0-1.62 1.1-1.62 2.23v4.29H9.98V9.67h2.56v1.18h.04a2.8 2.8 0 0 1 2.52-1.39c2.7 0 3.2 1.78 3.2 4.09v4.79z"/></svg>
+          </button>
+          <button type="button" class="social-btn" data-oauth="GitLab" aria-label="Sign up with GitLab">
+            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#E24329" d="m12 21.35 3.69-11.36H8.31L12 21.35z"/><path fill="#FC6D26" d="m12 21.35-3.69-11.36H3.14L12 21.35z"/><path fill="#FCA326" d="M3.14 9.99 2.02 13.45a.76.76 0 0 0 .28.85L12 21.35 3.14 9.99z"/><path fill="#E24329" d="M3.14 9.99h5.17L6.09 3.16a.38.38 0 0 0-.72 0L3.14 9.99z"/><path fill="#FC6D26" d="m12 21.35 3.69-11.36h5.17L12 21.35z"/><path fill="#FCA326" d="m20.86 9.99 1.12 3.46a.76.76 0 0 1-.28.85L12 21.35l8.86-11.36z"/><path fill="#E24329" d="M20.86 9.99h-5.17l2.22-6.83a.38.38 0 0 1 .72 0l2.23 6.83z"/></svg>
+          </button>
+        </div>
       `;
-      switcher.innerHTML = `Already have an account? <a href="#" id="go-login"><strong>Sign in</strong></a> · <a href="#" id="go-home">Home</a>`;
+      switcher.innerHTML = `Already have an account? <a href="#" id="go-login" style="color:#2b9ad6;font-weight:600;">Log in here</a>`;
+
+      form.querySelectorAll("[data-pw-target]").forEach((btn) => {
+        btn.onclick = () => {
+          const inp = document.getElementById(btn.dataset.pwTarget);
+          if (inp) inp.type = inp.type === "password" ? "text" : "password";
+        };
+      });
+      form.querySelectorAll("[data-oauth]").forEach((btn) => {
+        btn.onclick = () => {
+          feedback.innerHTML = alertHtml(
+            "info",
+            `${btn.dataset.oauth} single sign-on is not configured yet. Please sign up with your email above.`
+          );
+        };
+      });
+
       form.onsubmit = async (e) => {
         e.preventDefault();
+        const pw = $("#a-pass").value;
+        const cpw = $("#a-cpass").value;
+        if (pw !== cpw) {
+          feedback.innerHTML = alertHtml("error", "Passwords do not match. Please re-enter them.");
+          return;
+        }
+        const fullName = `${$("#a-fname").value.trim()} ${$("#a-lname").value.trim()}`.trim();
         try {
           const res = await api("/auth/register", {
             method: "POST",
             body: JSON.stringify({
-              name: $("#a-name").value.trim(),
+              name: fullName,
               email: $("#a-email").value.trim(),
-              phone: $("#a-phone").value.trim() || undefined,
-              password: $("#a-pass").value,
+              password: pw,
             }),
           });
           setToken(res.access_token);
