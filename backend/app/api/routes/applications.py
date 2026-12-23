@@ -14,9 +14,11 @@ from app.agents.application_submission import ApplicationSubmissionAgent, Submis
 from app.agents.application_tracking import ApplicationTrackingAgent
 from app.agents.candidate_profile import CandidateProfileAgent
 from app.agents.cover_letter import CoverLetterAgent
+from app.agents.job_discovery import JobDiscoveryAgent
 from app.agents.job_matching import JobMatchingAgent
 from app.agents.resume_optimization import ResumeOptimizationAgent
 from app.api.deps import get_current_user
+from app.connectors.registry import get_all_connectors, get_user_connector_search_extras
 from app.core.database import get_db
 from app.core.security import compute_application_content_hash
 from app.core.storage import get_storage
@@ -40,6 +42,8 @@ from app.schemas.application import (
     ApplicationRejectRequest,
     ApplicationStatusUpdate,
     ApplicationSummaryResponse,
+    AutopilotRequest,
+    AutopilotResponse,
     BatchApproveItemResult,
     BatchApproveRequest,
     BatchApproveResponse,
@@ -50,7 +54,7 @@ from app.schemas.application import (
     SubmissionResult,
 )
 from app.services.email_service import resolve_smtp_config, send_email_detailed
-from app.schemas.job import JobOut
+from app.schemas.job import JobOut, JobSearchRequest
 from app.services.document_generator import (
     generate_cover_letter_docx,
     generate_cover_letter_pdf,
@@ -519,6 +523,230 @@ def get_application_summary(
         withdrawn_count=counts.get(ApplicationStatus.WITHDRAWN, 0),
         by_source=by_source,
         by_location=by_location,
+    )
+
+
+@router.post("/autopilot", response_model=AutopilotResponse)
+def run_autopilot(
+    payload: AutopilotRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AutopilotResponse:
+    """One-click Auto-Pilot: discover -> match -> prepare tailored docs -> optionally submit via authorized APIs.
+
+    SAFETY: Only submits automatically when `auto_apply_approved=True` is explicitly sent by the user,
+    and ONLY through authorized API connectors (otherwise honestly queues as `manual_action_required`).
+    """
+    profile = _profile_agent.serialize_profile(_profile_agent.get_or_create_profile(db, current_user))
+    prefs_obj = _profile_agent.get_or_create_preferences(db, current_user.id)
+    prefs = {
+        "preferred_roles": prefs_obj.preferred_roles,
+        "preferred_locations": prefs_obj.preferred_locations,
+        "salary_min": prefs_obj.salary_min,
+        "salary_max": prefs_obj.salary_max,
+        "employment_type": prefs_obj.employment_type,
+        "work_mode": prefs_obj.work_mode,
+        "notice_period": prefs_obj.notice_period,
+        "willing_to_relocate": prefs_obj.willing_to_relocate,
+    }
+
+    effective_query = (payload.query or "").strip() or (
+        prefs_obj.preferred_roles[0] if prefs_obj.preferred_roles else ""
+    )
+    effective_loc = (payload.location or "").strip() or (
+        prefs_obj.preferred_locations[0] if prefs_obj.preferred_locations else "India"
+    )
+
+    saved_extras = get_user_connector_search_extras(db, current_user.id)
+    search_req = JobSearchRequest(
+        query=effective_query,
+        skills=(profile.get("skills") or {}).get("technical", [])[:5],
+        location=effective_loc,
+        greenhouse_boards=saved_extras["greenhouse_boards"],
+        lever_companies=saved_extras["lever_companies"],
+        career_feed_urls=saved_extras["career_feed_urls"],
+    )
+    user_discovery = JobDiscoveryAgent(connectors=get_all_connectors(db=db, user_id=current_user.id))
+    jobs, new_added, _dupes, _reports = user_discovery.search_and_store(db, search_req)
+
+    for job in jobs:
+        _matching_agent.score_and_save(
+            db, user_id=current_user.id, profile=profile, preferences=prefs, job=job
+        )
+
+    all_matches = (
+        db.query(JobMatch)
+        .join(Job, Job.id == JobMatch.job_id)
+        .filter(
+            JobMatch.user_id == current_user.id,
+            Job.is_active.is_(True),
+            JobMatch.match_score >= payload.min_score,
+        )
+        .order_by(JobMatch.match_score.desc())
+        .all()
+    )
+    qualified = [m for m in all_matches if location_matches(effective_loc, m.job.location)][
+        : payload.max_applications
+    ]
+
+    prepared_count = 0
+    submitted_count = 0
+    manual_ready_count = 0
+    waiting_count = 0
+    failed_count = 0
+    results: list[BatchApproveItemResult] = []
+
+    for m in qualified:
+        app_obj, is_new = _create_prepared_application(db, current_user=current_user, job=m.job)
+        if is_new:
+            prepared_count += 1
+
+        if app_obj.status == ApplicationStatus.SUBMITTED:
+            results.append(
+                BatchApproveItemResult(
+                    application_id=app_obj.id,
+                    job_title=m.job.title,
+                    company=m.job.company,
+                    location=m.job.location,
+                    source=m.job.source,
+                    status=app_obj.status,
+                    channel=app_obj.submission_channel or "already_submitted",
+                    submitted=True,
+                    submission_reference=app_obj.submission_reference,
+                    manual_apply_url=m.job.apply_url or m.job.job_url,
+                    message="Already submitted earlier.",
+                )
+            )
+            continue
+
+        if not payload.auto_apply_approved:
+            waiting_count += 1
+            results.append(
+                BatchApproveItemResult(
+                    application_id=app_obj.id,
+                    job_title=m.job.title,
+                    company=m.job.company,
+                    location=m.job.location,
+                    source=m.job.source,
+                    status=app_obj.status,
+                    channel="approval_queue",
+                    submitted=False,
+                    manual_apply_url=m.job.apply_url or m.job.job_url,
+                    message="Prepared and waiting in your Approval Queue.",
+                )
+            )
+            continue
+
+        computed_hash = compute_application_content_hash(
+            job_id=app_obj.job_id,
+            resume_content=app_obj.tailored_resume_data,
+            cover_letter_content=app_obj.cover_letter_text,
+            screening_answers=app_obj.screening_answers,
+        )
+        app_obj.current_content_hash = computed_hash
+        app_obj.status = ApplicationStatus.APPROVED
+        db.add(
+            ApplicationApproval(
+                application_id=app_obj.id,
+                approved=True,
+                approved_at=datetime.now(timezone.utc),
+                content_hash=computed_hash,
+                invalidated=False,
+                reviewer_note="Explicitly authorized via Auto-Pilot run.",
+            )
+        )
+        db.commit()
+        db.refresh(app_obj)
+
+        try:
+            sub = _submission_agent.submit_approved(db, app_obj)
+        except SubmissionBlockedError as exc:
+            failed_count += 1
+            results.append(
+                BatchApproveItemResult(
+                    application_id=app_obj.id,
+                    job_title=m.job.title,
+                    company=m.job.company,
+                    location=m.job.location,
+                    source=m.job.source,
+                    status=app_obj.status,
+                    channel="blocked",
+                    submitted=False,
+                    manual_apply_url=m.job.apply_url or m.job.job_url,
+                    message=str(exc),
+                )
+            )
+            continue
+
+        if sub.submitted:
+            submitted_count += 1
+        elif sub.status == ApplicationStatus.MANUAL_ACTION_REQUIRED:
+            manual_ready_count += 1
+        else:
+            failed_count += 1
+
+        results.append(
+            BatchApproveItemResult(
+                application_id=app_obj.id,
+                job_title=m.job.title,
+                company=m.job.company,
+                location=m.job.location,
+                source=m.job.source,
+                status=sub.status,
+                channel=sub.channel,
+                submitted=sub.submitted,
+                submission_reference=sub.submission_reference,
+                manual_apply_url=sub.manual_apply_url,
+                message=sub.message,
+            )
+        )
+
+    msg = (
+        f"Auto-Pilot complete: discovered {len(jobs)} job(s), matched {len(qualified)} >= {payload.min_score}%, "
+        f"prepared {prepared_count}, submitted {submitted_count}, "
+        f"{manual_ready_count} ready for quick manual apply, {waiting_count} waiting for approval."
+    )
+    db.add(
+        Notification(
+            user_id=current_user.id,
+            notification_type="autopilot_summary",
+            message=msg,
+            metadata_json={
+                "submitted_count": submitted_count,
+                "manual_ready_count": manual_ready_count,
+                "prepared_count": prepared_count,
+            },
+        )
+    )
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="autopilot_completed",
+            details={
+                "query": effective_query,
+                "location": effective_loc,
+                "auto_apply_approved": payload.auto_apply_approved,
+                "submitted_count": submitted_count,
+                "manual_ready_count": manual_ready_count,
+            },
+        )
+    )
+    db.commit()
+
+    return AutopilotResponse(
+        query=effective_query,
+        location=effective_loc,
+        min_score=payload.min_score,
+        jobs_discovered=len(jobs),
+        new_jobs_added=new_added,
+        jobs_matched=len(qualified),
+        applications_prepared=prepared_count,
+        submitted_count=submitted_count,
+        manual_ready_count=manual_ready_count,
+        waiting_approval_count=waiting_count,
+        failed_count=failed_count,
+        results=results,
+        message=msg,
     )
 
 

@@ -223,6 +223,32 @@
       saveDemo(d);
       return appObj;
     }
+    if (path === "/applications/autopilot") {
+      return {
+        query: body.query || "Python",
+        location: body.location || "India",
+        min_score: body.min_score ?? 60,
+        jobs_discovered: d.matches.length,
+        new_jobs_added: 0,
+        jobs_matched: d.matches.length,
+        applications_prepared: d.matches.length,
+        submitted_count: 0,
+        manual_ready_count: d.matches.length,
+        waiting_approval_count: body.auto_apply_approved ? 0 : d.matches.length,
+        failed_count: 0,
+        results: d.matches.map((m) => ({
+          application_id: m.job.id,
+          job_title: m.job.title,
+          company: m.job.company,
+          location: m.job.location,
+          source: m.job.source,
+          status: body.auto_apply_approved ? "manual_action_required" : "waiting_for_approval",
+          manual_apply_url: m.job.job_url,
+          message: "Preview mode: connect live backend for real discovery and ATS auto-apply.",
+        })),
+        message: "Auto-Pilot preview finished! Deploy/connect your live backend for real job searches and API auto-apply.",
+      };
+    }
     if (path === "/applications/prepare-batch") {
       return { location: body.location || "All", total_matching_jobs: d.matches.length, prepared_count: d.matches.length, skipped_existing_count: 0, applications: d.applications };
     }
@@ -716,6 +742,30 @@
             : ""
         }
 
+        <!-- One-Click Auto-Pilot Card -->
+        <form id="autopilot-form" class="card stack" style="border-color:#c7d2fe;background:linear-gradient(135deg,#ffffff 0%,#eef2ff 100%);">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <h3 style="color:#1e1b4b;">One-Click Auto-Pilot</h3>
+              <p style="font-size:12px;color:#475569;">Automatically discovers live jobs, scores matches, tailors PDF/DOCX resumes &amp; cover letters, and applies via authorized APIs (when you check the box below).</p>
+            </div>
+            <span class="badge badge-approved">Safe Automation</span>
+          </div>
+          <div class="grid-3">
+            <div><label class="field-label">Target Role / Keyword</label><input id="ap-query" class="input" placeholder="e.g. Python, Backend" value="Python" /></div>
+            <div><label class="field-label">Location</label><input id="ap-loc" class="input" placeholder="Bengaluru / India / Remote" value="India" /></div>
+            <div><label class="field-label">Minimum Match Score (%)</label><input id="ap-min" type="number" min="0" max="100" class="input" value="60" /></div>
+          </div>
+          <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;font-weight:600;color:#1e293b;cursor:pointer;">
+            <input id="ap-auth" type="checkbox" style="margin-top:2px;" />
+            I explicitly authorize Auto-Pilot to approve &amp; submit matched jobs above this score via authorized ATS APIs (Greenhouse/Lever with API keys). Other platforms are prepared with direct links for quick manual apply.
+          </label>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" id="ap-run-btn" class="btn btn-primary">Run Auto-Pilot →</button>
+          </div>
+          <div id="ap-output"></div>
+        </form>
+
         <div class="grid-2">
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -793,6 +843,62 @@
         navigate(el.dataset.nav);
       });
     });
+
+    $("#autopilot-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("#ap-run-btn");
+      const out = $("#ap-output");
+      btn.disabled = true;
+      btn.textContent = "Running Auto-Pilot...";
+      out.innerHTML = alertHtml("info", "Discovering jobs, matching skills, and preparing tailored applications…");
+      try {
+        const res = await api("/applications/autopilot", {
+          method: "POST",
+          body: JSON.stringify({
+            query: $("#ap-query").value.trim(),
+            location: $("#ap-loc").value.trim(),
+            min_score: Number($("#ap-min").value || 60),
+            max_applications: 15,
+            auto_apply_approved: $("#ap-auth").checked,
+          }),
+        });
+        out.innerHTML = `
+          <div class="alert alert-success" style="margin:8px 0 0;">
+            <strong>${esc(res.message)}</strong>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+              <span class="badge badge-approved">Discovered: ${res.jobs_discovered}</span>
+              <span class="badge badge-approved">Matched: ${res.jobs_matched}</span>
+              <span class="badge badge-approved">Prepared: ${res.applications_prepared}</span>
+              <span class="badge badge-submitted">Auto-Applied: ${res.submitted_count}</span>
+              <span class="badge badge-manual_action_required">Manual Ready: ${res.manual_ready_count}</span>
+              <span class="badge badge-waiting_for_approval">Waiting Approval: ${res.waiting_approval_count}</span>
+            </div>
+            ${
+              res.results?.length
+                ? `<div style="margin-top:10px;background:#fff;border:1px solid #d1fae5;border-radius:8px;overflow:hidden;">
+                    ${res.results
+                      .map(
+                        (r) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#0f172a;">
+                          <div><strong>${esc(r.job_title)}</strong> — ${esc(r.company)} (${esc(r.location)})</div>
+                          <div style="display:flex;gap:8px;align-items:center;">
+                            ${badgeHtml(r.status)}
+                            ${r.manual_apply_url ? `<a href="${esc(r.manual_apply_url)}" target="_blank" rel="noreferrer">Apply ↗</a>` : ""}
+                          </div>
+                        </div>`
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
+          </div>
+        `;
+      } catch (err) {
+        out.innerHTML = alertHtml("error", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Auto-Pilot →";
+      }
+    });
   }
 
   /* ---------------- Page 2: Candidate Profile ---------------- */
@@ -856,7 +962,7 @@
               <div><label class="field-label">Expected Salary (INR LPA)</label><input id="p-esal" class="input" value="${esc(p.expected_salary_lpa)}" /></div>
             </div>
             <div><label class="field-label">Professional Summary</label><textarea id="p-summary" rows="3" class="input">${esc(p.summary)}</textarea></div>
-            <div class="grid-2">
+    <div class="grid-2">
               <div><label class="field-label">Technical Skills (comma-separated)</label><textarea id="p-tech" rows="2" class="input">${esc((p.skills?.technical || []).join(", "))}</textarea></div>
               <div><label class="field-label">Soft Skills (comma-separated)</label><textarea id="p-soft" rows="2" class="input">${esc((p.skills?.soft || []).join(", "))}</textarea></div>
             </div>
@@ -867,7 +973,7 @@
 
           <div class="card stack">
             <h3>Job Preferences</h3>
-            <div class="grid-2">
+    <div class="grid-2">
               <div><label class="field-label">Preferred Roles (comma-separated)</label><input id="pr-roles" class="input" value="${esc((prefs.preferred_roles || []).join(", "))}" placeholder="Backend Engineer, Python Developer" /></div>
               <div><label class="field-label">Preferred Locations (comma-separated)</label><input id="pr-locs" class="input" value="${esc((prefs.preferred_locations || []).join(", "))}" placeholder="Bengaluru, Hyderabad, Remote" /></div>
               <div><label class="field-label">Min Salary (INR LPA)</label><input id="pr-smin" type="number" class="input" value="${esc(prefs.salary_min)}" /></div>
@@ -1325,7 +1431,7 @@
                         <strong style="font-size:13px;color:#312e81;">Send Personal Email Directly to Recruiter</strong>
                         <p style="font-size:12px;color:#4338ca;margin-top:2px;">Uses your connected Gmail / SMTP account (configure in Settings) and attaches your tailored PDF documents.</p>
                       </div>
-                      <div class="grid-2">
+              <div class="grid-2">
                         <div><label class="field-label">Recruiter Email</label><input id="em-to" type="email" class="input" placeholder="hiring@company.com" /></div>
                         <div><label class="field-label">Email Subject</label><input id="em-subject" class="input" value="${esc(`Application: ${selected.job?.title || "Role"} — ${resumeObj.full_name || state.user?.name || ""}`)}" /></div>
                       </div>
@@ -1613,7 +1719,7 @@
             <div><label class="field-label">SMTP Port</label><input id="em-port" type="number" class="input" required value="${esc(emailCfg.smtp_port || 587)}" /></div>
             <div><label class="field-label">Your Email / Username</label><input id="em-user" type="email" class="input" required placeholder="you@gmail.com" value="${esc(emailCfg.smtp_user || state.user?.email || "")}" /></div>
           </div>
-          <div class="grid-2">
+  <div class="grid-2">
             <div><label class="field-label">From Email (Optional)</label><input id="em-from" type="email" class="input" placeholder="you@gmail.com" value="${esc(emailCfg.from_email || "")}" /></div>
             <div><label class="field-label">App Password ${emailCfg.has_password ? '<span style="color:#059669;">(Saved)</span>' : ""}</label><input id="em-pass" type="password" class="input" placeholder="${emailCfg.has_password ? "Leave blank to keep saved password" : "16-character Gmail App Password"}" /></div>
           </div>
@@ -1635,7 +1741,7 @@
             <h3>All Job Platforms &amp; ATS Integrations (${connectors.length})</h3>
             <span style="font-size:12px;color:#64748b;">Remotive &amp; Arbeitnow work immediately with zero API key</span>
           </div>
-          <div class="grid-2">
+  <div class="grid-2">
             ${connectors
               .map(
                 (c) => `
@@ -1666,7 +1772,7 @@
 
         <form id="prefs-set-form" class="card stack">
           <h3>Automation &amp; Notification Preferences</h3>
-          <div class="grid-2">
+  <div class="grid-2">
             <div><label class="field-label">Search Frequency (Hours)</label><input id="st-freq" type="number" min="1" max="168" class="input" value="${settings.job_search_frequency_hours}" /></div>
             <div><label class="field-label">Minimum Match Score Alert (%)</label><input id="st-min" type="number" min="0" max="100" class="input" value="${settings.minimum_match_score}" /></div>
           </div>

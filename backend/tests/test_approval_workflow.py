@@ -283,3 +283,37 @@ def test_personal_email_settings_and_recruiter_send(client: TestClient, monkeypa
     disc = client.delete("/api/v1/settings/email", headers={"Authorization": auth})
     assert disc.status_code == 200
     assert client.get("/api/v1/settings/email", headers={"Authorization": auth}).json()["configured"] is False
+
+
+def test_autopilot_pipeline_respects_approval_flag(client: TestClient, monkeypatch) -> None:
+    _, auth = register_and_auth(client, name="Auto User", email="auto@example.com")
+    _import_sample_job(client, auth, source="linkedin")
+
+    # Prevent external network requests during test
+    monkeypatch.setattr(
+        "app.agents.job_discovery.JobDiscoveryAgent.search_and_store",
+        lambda self, db, req: ([], 0, 0, []),
+    )
+
+    # Without auto_apply_approved -> prepares and leaves waiting_for_approval
+    safe_run = client.post(
+        "/api/v1/applications/autopilot",
+        headers={"Authorization": auth},
+        json={"query": "Python", "location": "Bengaluru", "min_score": 0, "auto_apply_approved": False},
+    )
+    assert safe_run.status_code == 200, safe_run.text
+    b1 = safe_run.json()
+    assert b1["jobs_matched"] == 1
+    assert b1["waiting_approval_count"] == 1
+    assert b1["submitted_count"] == 0
+
+    # With explicit auto_apply_approved=True -> moves LinkedIn role honestly to manual_action_required
+    auth_run = client.post(
+        "/api/v1/applications/autopilot",
+        headers={"Authorization": auth},
+        json={"query": "Python", "location": "Bengaluru", "min_score": 0, "auto_apply_approved": True},
+    )
+    assert auth_run.status_code == 200, auth_run.text
+    b2 = auth_run.json()
+    assert b2["manual_ready_count"] == 1
+    assert b2["submitted_count"] == 0

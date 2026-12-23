@@ -199,3 +199,32 @@ class SendApplicationEmailResponse(BaseModel):
     to_email: str
     status: str
     message: str
+
+
+class AutopilotRequest(BaseModel):
+    """One-click Auto-Pilot: discover -> match -> prepare -> (if explicitly authorized) submit."""
+
+    query: str = Field(default="", max_length=200)
+    location: str = Field(default="India", max_length=150)
+    min_score: int = Field(default=60, ge=0, le=100)
+    max_applications: int = Field(default=15, ge=1, le=50)
+    auto_apply_approved: bool = Field(
+        default=False,
+        description="Must be explicitly true for Auto-Pilot to approve & submit via authorized ATS APIs.",
+    )
+
+
+class AutopilotResponse(BaseModel):
+    query: str
+    location: str
+    min_score: int
+    jobs_discovered: int
+    new_jobs_added: int
+    jobs_matched: int
+    applications_prepared: int
+    submitted_count: int
+    manual_ready_count: int
+    waiting_approval_count: int
+    failed_count: int
+    results: list[BatchApproveItemResult]
+    message: str
