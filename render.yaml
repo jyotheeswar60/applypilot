@@ -31,6 +31,8 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: CRON_SECRET
+        generateValue: true
       - key: STORAGE_BACKEND
         value: local
 

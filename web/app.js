@@ -177,6 +177,24 @@
         ],
       };
     }
+    if (path.startsWith("/jobs/walk-ins")) {
+      return {
+        location: "India",
+        days: 30,
+        total_walkins: 0,
+        walk_ins: [],
+        platform_links: [
+          { platform: "Naukri Walk-In Drives", url: "https://www.naukri.com/walkin-jobs-in-india?jobAge=30", note: "Last 30 days on Naukri." },
+          { platform: "Indeed Walk-In Jobs", url: "https://in.indeed.com/jobs?q=walk+in&l=India&fromage=30", note: "Last 30 days on Indeed India." },
+          { platform: "LinkedIn Walk-In Posts", url: "https://www.linkedin.com/jobs/search/?keywords=walk-in&location=India&f_TPR=r2592000", note: "Past month on LinkedIn." },
+          { platform: "Freshersworld Walk-Ins", url: "https://www.freshersworld.com/jobs/jobsearch/walkin-jobs-in-india", note: "Walk-in drives across India." },
+        ],
+        note: "Preview mode: connect live backend to save & filter walk-in drives.",
+      };
+    }
+    if (path === "/jobs/daily-check") {
+      return { message: "Daily check preview completed (0 new roles in browser preview)." };
+    }
     if (path === "/jobs/search") {
       return {
         total_found: d.matches.length,
@@ -692,6 +710,7 @@
       if (route === "overview") await renderOverview(root);
       else if (route === "profile") await renderProfile(root);
       else if (route === "jobs") await renderJobs(root);
+      else if (route === "walkins") await renderWalkIns(root);
       else if (route === "approvals") await renderApprovals(root);
       else if (route === "tracker") await renderTracker(root);
       else if (route === "settings") await renderSettings(root);
@@ -1282,6 +1301,178 @@
           btn.disabled = false;
           btn.textContent = "✨ Prepare";
           $("#jobs-msg").innerHTML = alertHtml("error", err.message);
+        }
+      };
+    });
+  }
+
+  /* ---------------- Page 3b: Walk-In Drives (Last 30 Days) ---------------- */
+  async function renderWalkIns(root, flash = "", locVal = "Bengaluru", daysVal = 30) {
+    const qs = new URLSearchParams({ location: locVal, days: String(daysVal) });
+    const data = await api(`/jobs/walk-ins?${qs.toString()}`);
+
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Walk-In Drives (Monthly)</h1>
+          <p>All walk-in interview drives detected in your selected location for the past ${data.days} days, plus 30-day links across Indian job boards.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="wi-daily-btn" class="btn btn-secondary">🔄 Run Daily Check</button>
+          <button id="wi-toggle-add" class="btn btn-primary">＋ Add Walk-In Drive</button>
+        </div>
+      </div>
+      <div id="wi-msg">${flash}</div>
+
+      <div class="section-gap">
+        <!-- Filter Bar -->
+        <form id="wi-filter-form" class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:16px;">
+          <div style="flex:1;min-width:200px;">
+            <label class="field-label">City / Location</label>
+            <input id="wi-loc" class="input" list="india-cities" value="${esc(locVal)}" placeholder="Bengaluru, Hyderabad, Chennai..." />
+            <datalist id="india-cities">
+              <option value="Bengaluru"></option><option value="Hyderabad"></option><option value="Pune"></option>
+              <option value="Mumbai"></option><option value="Chennai"></option><option value="Delhi"></option>
+              <option value="Gurugram"></option><option value="Noida"></option><option value="Kolkata"></option><option value="India"></option>
+            </datalist>
+          </div>
+          <div>
+            <label class="field-label">Time Window</label>
+            <select id="wi-days" class="input" style="width:auto;">
+              <option value="7" ${Number(daysVal) === 7 ? "selected" : ""}>Last 7 Days</option>
+              <option value="15" ${Number(daysVal) === 15 ? "selected" : ""}>Last 15 Days</option>
+              <option value="30" ${Number(daysVal) === 30 ? "selected" : ""}>Last 30 Days (1 Month)</option>
+              <option value="60" ${Number(daysVal) === 60 ? "selected" : ""}>Last 60 Days</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary">Show Walk-Ins</button>
+        </form>
+
+        <!-- Add Walk-In Form -->
+        <form id="wi-add-form" class="card stack hidden">
+          <h3>Save a Walk-In Interview Drive</h3>
+          <div class="grid-3">
+            <input id="wa-title" class="input" required placeholder="Role Title" />
+            <input id="wa-comp" class="input" required placeholder="Company Name" />
+            <input id="wa-loc" class="input" required placeholder="City" value="${esc(locVal)}" />
+            <input id="wa-venue" class="input" placeholder="Venue / Office Address" />
+            <input id="wa-date" type="date" class="input" />
+            <input id="wa-time" class="input" placeholder="Timing (e.g. 9:30 AM – 2:00 PM)" />
+            <input id="wa-sal" class="input" placeholder="Salary (e.g. 4–8 LPA)" />
+            <input id="wa-exp" class="input" placeholder="Experience (e.g. 0–2 yrs)" />
+            <input id="wa-url" type="url" class="input" required placeholder="Source / Registration URL (https://...)" />
+          </div>
+          <textarea id="wa-desc" rows="2" class="input" placeholder="Eligibility, documents to carry, interview rounds..."></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" id="wa-cancel" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save &amp; Match Walk-In</button>
+          </div>
+        </form>
+
+        <!-- Direct 30-Day Platform Walk-In Links -->
+        <div class="card">
+          <h3 style="font-size:15px;margin-bottom:4px;">All Walk-In Listings in ${esc(data.location)} (Past ${data.days} Days)</h3>
+          <p style="font-size:12px;color:#64748b;margin-bottom:12px;">${esc(data.note)}</p>
+          <div class="grid-2">
+            ${(data.platform_links || [])
+              .map(
+                (l) => `<a href="${esc(l.url)}" target="_blank" rel="noreferrer" class="card" style="padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;border-color:#c7d2fe;">
+                  <div><strong style="color:#0f172a;font-size:14px;">${esc(l.platform)}</strong>
+                  <div style="font-size:12px;color:#64748b;">${esc(l.note)}</div></div>
+                  <span class="badge badge-approved">Open ↗</span>
+                </a>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <!-- Saved / Discovered Walk-Ins List -->
+        <div class="stack">
+          <h3 style="font-size:16px;">Tracked Walk-In Drives (${data.total_walkins})</h3>
+          ${
+            data.walk_ins.length === 0
+              ? `<div class="card" style="text-align:center;color:#64748b;padding:34px;">No walk-in drives saved in <strong>${esc(data.location)}</strong> for the last ${data.days} days yet. Click <strong>Run Daily Check</strong> or open one of the 30-day links above and click <strong>Add Walk-In Drive</strong>!</div>`
+              : data.walk_ins
+                  .map(
+                    (w) => `<div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;">
+                      <div style="flex:1;min-width:260px;">
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                          <h3 style="font-size:16px;">${esc(w.title)}</h3>
+                          <span class="badge badge-interview_invitation">Walk-In</span>
+                          ${badgeHtml(w.source)}
+                        </div>
+                        <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;">${esc(w.company)} · ${esc(w.location)}${w.salary ? ` · <span style="color:#059669;">${esc(w.salary)}</span>` : ""}</p>
+                        ${w.venue || w.walkin_date || w.walkin_time ? `<p style="font-size:12px;color:#4338ca;margin-top:4px;"><strong>Details:</strong> ${esc([w.walkin_date, w.walkin_time, w.venue].filter(Boolean).join(" · "))}</p>` : ""}
+                        <p style="font-size:12px;color:#64748b;margin-top:6px;">${esc((w.description || "").slice(0, 260))}</p>
+                      </div>
+                      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+                        ${w.match_score != null ? scoreRingHtml(w.match_score) : ""}
+                        <div style="display:flex;gap:8px;">
+                          <a href="${esc(w.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">Details ↗</a>
+                          <button class="btn btn-primary btn-sm" data-wi-prep="${esc(w.id)}">Prepare Resume</button>
+                        </div>
+                      </div>
+                    </div>`
+                  )
+                  .join("")
+          }
+        </div>
+      </div>
+    `;
+
+    $("#wi-toggle-add").onclick = () => $("#wi-add-form").classList.toggle("hidden");
+    $("#wa-cancel").onclick = () => $("#wi-add-form").classList.add("hidden");
+
+    $("#wi-filter-form").onsubmit = (e) => {
+      e.preventDefault();
+      renderWalkIns(root, "", $("#wi-loc").value.trim() || "India", Number($("#wi-days").value));
+    };
+
+    $("#wi-daily-btn").onclick = async () => {
+      const btn = $("#wi-daily-btn");
+      btn.disabled = true;
+      btn.textContent = "Checking...";
+      try {
+        const res = await api("/jobs/daily-check", { method: "POST" });
+        renderWalkIns(root, alertHtml("success", res.message), $("#wi-loc").value.trim() || "India", Number($("#wi-days").value));
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "🔄 Run Daily Check";
+        $("#wi-msg").innerHTML = alertHtml("error", err.message);
+      }
+    };
+
+    $("#wi-add-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/jobs/walk-ins/add", {
+          method: "POST",
+          body: JSON.stringify({
+            title: $("#wa-title").value.trim(),
+            company: $("#wa-comp").value.trim(),
+            location: $("#wa-loc").value.trim(),
+            venue: $("#wa-venue").value.trim(),
+            walkin_date: $("#wa-date").value,
+            walkin_time: $("#wa-time").value.trim(),
+            salary: $("#wa-sal").value.trim() || undefined,
+            experience: $("#wa-exp").value.trim() || undefined,
+            job_url: $("#wa-url").value.trim(),
+            description: $("#wa-desc").value.trim(),
+          }),
+        });
+        renderWalkIns(root, alertHtml("success", "Walk-in drive saved and matched!"), $("#wa-loc").value.trim(), Number($("#wi-days").value));
+      } catch (err) {
+        $("#wi-msg").innerHTML = alertHtml("error", err.message);
+      }
+    };
+
+    root.querySelectorAll("[data-wi-prep]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api("/applications/prepare", { method: "POST", body: JSON.stringify({ job_id: btn.dataset.wiPrep }) });
+          navigate("approvals");
+        } catch (err) {
+          $("#wi-msg").innerHTML = alertHtml("error", err.message);
         }
       };
     });

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import quote_plus
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,12 +16,14 @@ from app.agents.job_matching import JobMatchingAgent
 from app.api.deps import get_current_user
 from app.connectors.base import location_matches
 from app.connectors.registry import get_all_connectors, get_user_connector_search_extras
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import compute_job_fingerprint
 from app.models.activity import ActivityLog, Notification
 from app.models.job import Job, JobMatch
 from app.models.user import User, UserSettings
 from app.schemas.job import JobMatchOut, JobOut, JobSearchRequest, JobSearchResponse
+from app.services.email_service import send_email_notification
 
 router = APIRouter(prefix="/jobs", tags=["Jobs & Matching"])
 _discovery_agent = JobDiscoveryAgent()
@@ -268,6 +272,325 @@ def list_jobs(
         q = q.filter((Job.title.ilike(term)) | (Job.company.ilike(term)) | (Job.description.ilike(term)))
     jobs = q.order_by(Job.created_at.desc()).limit(limit).all()
     return [JobOut.model_validate(j) for j in jobs]
+
+
+class WalkInDriveCreate(BaseModel):
+    """Add/track a walk-in interview drive discovered on any company portal or job board."""
+
+    title: str = Field(..., min_length=2, max_length=255)
+    company: str = Field(..., min_length=1, max_length=255)
+    location: str = Field(..., min_length=2, max_length=255)
+    venue: str = Field(default="", max_length=500)
+    walkin_date: str = Field(default="", max_length=60)  # YYYY-MM-DD or readable date
+    walkin_time: str = Field(default="", max_length=80)  # e.g. "9:30 AM - 2:00 PM"
+    description: str = Field(default="", max_length=10000)
+    source: str = Field(default="walk_in_board", max_length=60)
+    job_url: str = Field(..., min_length=8, max_length=1000)
+    salary: Optional[str] = Field(default=None, max_length=120)
+    experience: Optional[str] = Field(default=None, max_length=120)
+
+
+_WALKIN_KEYWORDS = (
+    "walk-in",
+    "walk in",
+    "walkin",
+    "hiring drive",
+    "open drive",
+    "recruitment drive",
+    "mega drive",
+    "in-person interview",
+    "off-campus drive",
+    "direct interview",
+)
+
+
+def _is_walkin_job(job: Job) -> bool:
+    meta = job.raw_metadata or {}
+    if meta.get("is_walkin"):
+        return True
+    blob = f"{job.title} {job.description}".lower()
+    return any(kw in blob for kw in _WALKIN_KEYWORDS)
+
+
+def _walkin_discovery_links(location: str) -> list[dict]:
+    loc_clean = (location or "India").strip()
+    slug_loc = "-".join(loc_clean.lower().split())
+    q_loc = quote_plus(loc_clean)
+    return [
+        {
+            "platform": "Naukri Walk-In Drives",
+            "url": f"https://www.naukri.com/walkin-jobs-in-{slug_loc}?jobAge=30",
+            "note": "Filtered to last 30 days on Naukri.",
+        },
+        {
+            "platform": "Indeed Walk-In Jobs",
+            "url": f"https://in.indeed.com/jobs?q=walk+in&l={q_loc}&fromage=30",
+            "note": "Filtered to last 30 days on Indeed India.",
+        },
+        {
+            "platform": "LinkedIn Walk-In Posts",
+            "url": f"https://www.linkedin.com/jobs/search/?keywords=walk-in&location={q_loc}&f_TPR=r2592000",
+            "note": "Filtered to past month on LinkedIn.",
+        },
+        {
+            "platform": "Freshersworld Walk-Ins",
+            "url": f"https://www.freshersworld.com/jobs/jobsearch/walkin-jobs-in-{slug_loc}",
+            "note": "Freshers & experienced walk-in drives across India.",
+        },
+    ]
+
+
+@router.get("/walk-ins")
+def list_walkin_jobs(
+    location: str = Query(default="India", max_length=150),
+    days: int = Query(default=30, ge=1, le=90),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """List all discovered & saved walk-in interview drives in the selected location for the past month."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    jobs = db.query(Job).filter(Job.is_active.is_(True)).order_by(Job.created_at.desc()).all()
+
+    matched_walkins: list[dict] = []
+    for job in jobs:
+        if not _is_walkin_job(job):
+            continue
+        if not location_matches(location, job.location):
+            continue
+        ref_dt = job.posted_at or job.created_at
+        if ref_dt is not None:
+            if ref_dt.tzinfo is None:
+                ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+            if ref_dt < cutoff:
+                continue
+
+        match = (
+            db.query(JobMatch)
+            .filter(JobMatch.user_id == current_user.id, JobMatch.job_id == job.id)
+            .first()
+        )
+        meta = job.raw_metadata or {}
+        matched_walkins.append(
+            {
+                "id": job.id,
+                "title": job.title,
+                "company": job.company,
+                "location": job.location,
+                "description": job.description,
+                "salary": job.salary,
+                "experience": job.experience,
+                "source": job.source,
+                "job_url": job.job_url,
+                "venue": meta.get("venue") or "",
+                "walkin_date": meta.get("walkin_date") or "",
+                "walkin_time": meta.get("walkin_time") or "",
+                "posted_at": job.posted_at.isoformat() if job.posted_at else job.created_at.isoformat(),
+                "match_score": match.match_score if match else None,
+                "matching_skills": match.matching_skills if match else [],
+                "missing_skills": match.missing_skills if match else [],
+            }
+        )
+
+    return {
+        "location": location,
+        "days": days,
+        "total_walkins": len(matched_walkins),
+        "walk_ins": matched_walkins,
+        "platform_links": _walkin_discovery_links(location),
+        "note": (
+            "Includes all walk-in drives found across your connected company platforms/feeds "
+            "plus any walk-ins you added manually. Use the platform links for live Naukri, Indeed, "
+            "LinkedIn, and Freshersworld listings filtered to the past 30 days."
+        ),
+    }
+
+
+@router.post("/walk-ins/add", status_code=status.HTTP_201_CREATED)
+def add_walkin_drive(
+    payload: WalkInDriveCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Save a walk-in drive with venue, date, and timing, and score it against your profile."""
+    if not payload.job_url.lower().startswith(("http://", "https://")):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="job_url must start with http:// or https://")
+
+    desc = payload.description.strip() or f"Walk-in drive for {payload.title} at {payload.company}."
+    if "walk" not in desc.lower():
+        desc = f"Walk-in interview drive. {desc}"
+
+    fingerprint = compute_job_fingerprint(payload.title, payload.company, payload.location, payload.job_url)
+    job = db.query(Job).filter(Job.fingerprint == fingerprint).first()
+    meta = {
+        "is_walkin": True,
+        "venue": payload.venue.strip(),
+        "walkin_date": payload.walkin_date.strip(),
+        "walkin_time": payload.walkin_time.strip(),
+    }
+    if job is None:
+        job = Job(
+            fingerprint=fingerprint,
+            title=payload.title.strip(),
+            company=payload.company.strip(),
+            location=payload.location.strip(),
+            description=desc,
+            salary=payload.salary,
+            experience=payload.experience,
+            employment_type="walk-in",
+            work_mode="onsite",
+            required_skills=extract_skills_from_description(f"{payload.title} {desc}"),
+            source=payload.source.lower().strip(),
+            job_url=payload.job_url.strip(),
+            apply_url=payload.job_url.strip(),
+            supports_api_apply=False,
+            is_active=True,
+            raw_metadata=meta,
+            posted_at=datetime.now(timezone.utc),
+        )
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+    else:
+        job.raw_metadata = {**(job.raw_metadata or {}), **meta}
+        db.commit()
+        db.refresh(job)
+
+    profile = _profile_agent.serialize_profile(_profile_agent.get_or_create_profile(db, current_user))
+    prefs_obj = _profile_agent.get_or_create_preferences(db, current_user.id)
+    prefs = {
+        "preferred_roles": prefs_obj.preferred_roles,
+        "preferred_locations": prefs_obj.preferred_locations,
+        "salary_min": prefs_obj.salary_min,
+        "salary_max": prefs_obj.salary_max,
+        "employment_type": prefs_obj.employment_type,
+        "work_mode": prefs_obj.work_mode,
+        "willing_to_relocate": prefs_obj.willing_to_relocate,
+    }
+    match = _matching_agent.score_and_save(
+        db, user_id=current_user.id, profile=profile, preferences=prefs, job=job
+    )
+    return {
+        "id": job.id,
+        "title": job.title,
+        "company": job.company,
+        "location": job.location,
+        "venue": meta["venue"],
+        "walkin_date": meta["walkin_date"],
+        "walkin_time": meta["walkin_time"],
+        "job_url": job.job_url,
+        "match_score": match.match_score,
+    }
+
+
+def _run_daily_check_for_user(db: Session, user: User) -> dict:
+    profile = _profile_agent.serialize_profile(_profile_agent.get_or_create_profile(db, user))
+    prefs_obj = _profile_agent.get_or_create_preferences(db, user.id)
+    prefs = {
+        "preferred_roles": prefs_obj.preferred_roles,
+        "preferred_locations": prefs_obj.preferred_locations,
+        "salary_min": prefs_obj.salary_min,
+        "salary_max": prefs_obj.salary_max,
+        "employment_type": prefs_obj.employment_type,
+        "work_mode": prefs_obj.work_mode,
+        "willing_to_relocate": prefs_obj.willing_to_relocate,
+    }
+    user_settings = db.query(UserSettings).filter(UserSettings.user_id == user.id).first()
+    min_score = user_settings.minimum_match_score if user_settings else 65
+    query = prefs_obj.preferred_roles[0] if prefs_obj.preferred_roles else ""
+    location = prefs_obj.preferred_locations[0] if prefs_obj.preferred_locations else "India"
+
+    saved_extras = get_user_connector_search_extras(db, user.id)
+    req = JobSearchRequest(
+        query=query,
+        skills=(profile.get("skills") or {}).get("technical", [])[:5],
+        location=location,
+        sources=user_settings.enabled_sources if user_settings else [],
+        greenhouse_boards=saved_extras["greenhouse_boards"],
+        lever_companies=saved_extras["lever_companies"],
+        career_feed_urls=saved_extras["career_feed_urls"],
+    )
+    user_discovery = JobDiscoveryAgent(connectors=get_all_connectors(db=db, user_id=user.id))
+    jobs, new_added, dupes, _reports = user_discovery.search_and_store(db, req)
+
+    strong_matches = 0
+    walkins_found = 0
+    for job in jobs:
+        if _is_walkin_job(job):
+            walkins_found += 1
+        match = _matching_agent.score_and_save(
+            db, user_id=user.id, profile=profile, preferences=prefs, job=job
+        )
+        if match.match_score >= min_score:
+            strong_matches += 1
+
+    summary_msg = (
+        f"Daily check complete ({location}): {new_added} new job(s), "
+        f"{strong_matches} strong match(es) (>= {min_score}%), {walkins_found} walk-in drive(s)."
+    )
+    db.add(
+        Notification(
+            user_id=user.id,
+            notification_type="daily_check",
+            message=summary_msg,
+            metadata_json={
+                "new_jobs": new_added,
+                "strong_matches": strong_matches,
+                "walkins_found": walkins_found,
+            },
+        )
+    )
+    db.add(
+        ActivityLog(
+            user_id=user.id,
+            action="daily_check_completed",
+            details={"new_jobs": new_added, "strong_matches": strong_matches, "walkins": walkins_found},
+        )
+    )
+    db.commit()
+
+    if (new_added > 0 or walkins_found > 0) and (user_settings is None or user_settings.email_notifications_enabled):
+        send_email_notification(
+            to_email=user.email,
+            subject="ApplyPilot Daily Job & Walk-In Digest",
+            body=summary_msg,
+            db=db,
+            user_id=user.id,
+        )
+
+    return {
+        "user_id": user.id,
+        "location": location,
+        "jobs_checked": len(jobs),
+        "new_jobs_added": new_added,
+        "duplicates_skipped": dupes,
+        "strong_matches": strong_matches,
+        "walkins_found": walkins_found,
+        "message": summary_msg,
+    }
+
+
+@router.post("/daily-check")
+def run_daily_check_current_user(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Run an immediate daily check across all connected company platforms for the logged-in user."""
+    return _run_daily_check_for_user(db, current_user)
+
+
+@router.post("/daily-check-all")
+def run_daily_check_all_users(
+    x_cron_secret: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Protected cron endpoint for GitHub Actions daily schedule (requires X-Cron-Secret)."""
+    expected = get_settings().cron_secret.strip()
+    if not expected or x_cron_secret != expected:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or missing cron secret.")
+
+    users = db.query(User).filter(User.is_active.is_(True)).all()
+    results = [_run_daily_check_for_user(db, u) for u in users]
+    return {"users_checked": len(results), "results": results}
 
 
 @router.get("/{job_id}", response_model=JobOut)

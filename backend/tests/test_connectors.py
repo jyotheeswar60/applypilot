@@ -103,3 +103,64 @@ def test_static_html_css_js_frontend_served(client) -> None:
         js = client.get(js_path)
         assert js.status_code == 200
         assert "/api/v1" in js.text
+
+
+def test_walkins_monthly_filter_and_daily_check(client, monkeypatch) -> None:
+    from app.core.config import get_settings
+    from tests.conftest import register_and_auth
+
+    _, auth = register_and_auth(client, name="Walkin User", email="walkin@example.com")
+
+    # Add a walk-in drive in Bengaluru
+    add_blr = client.post(
+        "/api/v1/jobs/walk-ins/add",
+        headers={"Authorization": auth},
+        json={
+            "title": "Software Engineer Walk-In Drive",
+            "company": "Tech India",
+            "location": "Bengaluru",
+            "venue": "Manyata Tech Park, Block B",
+            "walkin_date": "2026-12-28",
+            "walkin_time": "10:00 AM - 2:00 PM",
+            "job_url": "https://example.com/walkin/blr-1",
+            "description": "Direct in-person interview drive for Python developers.",
+        },
+    )
+    assert add_blr.status_code == 201, add_blr.text
+
+    # Add a walk-in drive in Mumbai
+    add_bom = client.post(
+        "/api/v1/jobs/walk-ins/add",
+        headers={"Authorization": auth},
+        json={
+            "title": "QA Engineer Walk-In",
+            "company": "FinCorp",
+            "location": "Mumbai",
+            "job_url": "https://example.com/walkin/bom-1",
+        },
+    )
+    assert add_bom.status_code == 201
+
+    # Filtering for Bangalore (alias of Bengaluru) over 30 days returns only Bengaluru drive
+    wi_blr = client.get("/api/v1/jobs/walk-ins?location=Bangalore&days=30", headers={"Authorization": auth})
+    assert wi_blr.status_code == 200, wi_blr.text
+    body = wi_blr.json()
+    assert body["total_walkins"] == 1
+    assert body["walk_ins"][0]["venue"] == "Manyata Tech Park, Block B"
+    assert len(body["platform_links"]) == 4
+
+    # Daily check endpoint works cleanly without hitting external network
+    monkeypatch.setattr(
+        "app.agents.job_discovery.JobDiscoveryAgent.search_and_store",
+        lambda self, db, req: ([], 0, 0, []),
+    )
+    dc = client.post("/api/v1/jobs/daily-check", headers={"Authorization": auth})
+    assert dc.status_code == 200
+    assert "Daily check complete" in dc.json()["message"]
+
+    # Cron endpoint requires valid X-Cron-Secret
+    assert client.post("/api/v1/jobs/daily-check-all").status_code == 403
+    monkeypatch.setattr(get_settings(), "cron_secret", "test-cron-123")
+    cron_ok = client.post("/api/v1/jobs/daily-check-all", headers={"X-Cron-Secret": "test-cron-123"})
+    assert cron_ok.status_code == 200
+    assert cron_ok.json()["users_checked"] >= 1

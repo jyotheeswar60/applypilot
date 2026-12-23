@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     # Create Web OAuth Client at https://console.cloud.google.com/apis/credentials
     google_client_id: str = ""
 
+    # Optional secret for GitHub Actions / external daily cron trigger
+    cron_secret: str = ""
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
