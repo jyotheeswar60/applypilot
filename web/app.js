@@ -740,15 +740,28 @@
 
   /* ---------------- Page 1: Overview ---------------- */
   async function renderOverview(root) {
-    const [profile, matches, summary, tracked, gaps] = await Promise.all([
+    const [profile, matches, summary, tracked, gaps, notifs] = await Promise.all([
       api("/resume/profile").catch(() => null),
       api("/jobs/matches?limit=5").catch(() => []),
       api("/applications/summary").catch(() => null),
       api("/applications/tracking").catch(() => []),
       api("/jobs/skill-gaps?limit=8").catch(() => null),
+      api("/notifications").catch(() => []),
     ]);
 
     const skillCount = (profile?.skills?.technical?.length || 0) + (profile?.skills?.soft?.length || 0);
+    const compChecks = [
+      Boolean(profile?.full_name),
+      Boolean(profile?.email),
+      Boolean(profile?.phone),
+      Boolean(profile?.current_city),
+      Boolean(profile?.summary && profile.summary.length >= 20),
+      skillCount >= 3,
+      Boolean((profile?.experience || []).length || (profile?.projects || []).length),
+      Boolean((profile?.education || []).length),
+    ];
+    const profilePct = Math.round((compChecks.filter(Boolean).length / compChecks.length) * 100);
+    const reminders = (notifs || []).filter((n) => n.notification_type === "reminder");
     const submitted = summary?.submitted_count ?? 0;
     const manual = summary?.manual_action_count ?? 0;
     const pending = summary?.waiting_for_approval_count ?? 0;
@@ -756,7 +769,13 @@
 
     root.innerHTML = `
       <div class="page-head">
-        <div><h1>Dashboard Overview</h1><p>Track matched roles in India, pending approvals, and application counts.</p></div>
+        <div><h1>Dashboard Overview</h1><p>Welcome back${state.user?.name ? `, <strong>${esc(state.user.name)}</strong>` : ""}. Track matched roles, approvals, reminders, and application counts.</p></div>
+        <div class="card" style="padding:10px 14px;min-width:210px;">
+          <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#475569;">
+            <span>Profile Completion</span><span style="color:#4338ca;">${profilePct}%</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill" style="width:${profilePct}%;"></div></div>
+        </div>
       </div>
 
       <div class="section-gap">
@@ -872,8 +891,62 @@
               </div>`
             : ""
         }
+        <!-- Upcoming Reminders -->
+        <div class="card stack">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3>Upcoming Reminders (${reminders.length})</h3>
+              <p style="font-size:12px;color:#64748b;">Track interviews, assessments, and follow-up dates.</p>
+            </div>
+          </div>
+          <form id="rem-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+            <input id="rem-msg" class="input" required style="flex:2;min-width:200px;" placeholder="e.g. Follow up with HR at Infosys" />
+            <input id="rem-date" type="date" class="input" style="width:auto;" />
+            <button type="submit" class="btn btn-primary btn-sm">＋ Add Reminder</button>
+          </form>
+          ${
+            reminders.length === 0
+              ? `<p style="font-size:12px;color:#64748b;">No reminders set yet.</p>`
+              : `<div class="stack" style="gap:6px;">${reminders
+                  .map(
+                    (r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;">
+                      <div style="font-size:13px;"><strong>${esc(r.message)}</strong>${r.metadata_json?.due_date ? ` <span class="badge badge-waiting_for_approval">${esc(r.metadata_json.due_date)}</span>` : ""}</div>
+                      <button type="button" class="btn btn-danger btn-sm" style="padding:3px 8px;" data-del-rem="${esc(r.id)}">✕</button>
+                    </div>`
+                  )
+                  .join("")}</div>`
+          }
+        </div>
       </div>
     `;
+
+    $("#rem-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/notifications/reminders", {
+          method: "POST",
+          body: JSON.stringify({
+            message: $("#rem-msg").value.trim(),
+            due_date: $("#rem-date").value || undefined,
+          }),
+        });
+        renderOverview(root);
+        loadNotifications();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+    root.querySelectorAll("[data-del-rem]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/notifications/${btn.dataset.delRem}`, { method: "DELETE" });
+          renderOverview(root);
+          loadNotifications();
+        } catch (err) {
+          alert(err.message);
+        }
+      };
+    });
 
     root.querySelectorAll("[data-nav]").forEach((el) => {
       el.addEventListener("click", (e) => {
@@ -1135,8 +1208,9 @@
     ]);
     const templates = tplRes.templates || [];
     let activeTpl = "modern_indigo";
-    let targetTitle = "";
-    let targetJd = "";
+    let targetTitle = state.pendingAtsJob?.title || "";
+    let targetJd = state.pendingAtsJob?.description || "";
+    state.pendingAtsJob = null;
     const draft = {
       full_name: profile.full_name || state.user?.name || "",
       email: profile.email || state.user?.email || "",
@@ -1702,6 +1776,142 @@
     renderSheet();
   }
 
+  /* ---------------- Reusable Job Details Modal (Full JD, Requirements & Skills) ---------------- */
+  function extractJobRequirements(description) {
+    const raw = String(description || "").trim();
+    if (!raw) return [];
+    const lines = raw.split(/\r?\n+/).map((l) => l.trim()).filter(Boolean);
+    const reqItems = [];
+    let inReqSection = false;
+    const headingRe = /^(requirements?|qualifications?|what we['’]?re looking for|must[- ]have|skills?( required)?|eligibility|key responsibilities|responsibilities|what you['’]?ll do|you have|preferred)\b[:\s-]*$/i;
+    const otherHeadingRe = /^(about us|about the company|benefits?|perks|compensation|how to apply|who we are)\b[:\s-]*$/i;
+    const bulletRe = /^([•●▪◦\-*+]|\d+[.)])\s+/;
+
+    for (const line of lines) {
+      if (headingRe.test(line)) { inReqSection = true; continue; }
+      if (otherHeadingRe.test(line)) { inReqSection = false; continue; }
+      if (bulletRe.test(line)) {
+        const cleaned = line.replace(bulletRe, "").trim();
+        if (cleaned.length >= 4) reqItems.push(cleaned);
+      } else if (inReqSection && line.length >= 8 && line.length <= 260) {
+        reqItems.push(line);
+      }
+    }
+    if (reqItems.length === 0) {
+      const sentences = raw.split(/(?<=[.!?])\s+/);
+      for (const s of sentences) {
+        const st = s.trim();
+        if (st.length >= 16 && st.length <= 260 && /(experience|required|proficient|knowledge|degree|b\.tech|familiar|strong|must|skills?|years?|build|design|develop)/i.test(st)) {
+          reqItems.push(st);
+        }
+      }
+    }
+    return [...new Set(reqItems)].slice(0, 15);
+  }
+
+  function renderJobSkillChips(requiredSkills, matchedSkills, missingSkills) {
+    const matched = matchedSkills || [];
+    const missing = missingSkills || [];
+    const required = requiredSkills || [];
+    const seen = new Set([...matched, ...missing].map((s) => String(s).toLowerCase()));
+    const extraReq = required.filter((s) => !seen.has(String(s).toLowerCase()));
+
+    const chips = [
+      ...matched.map((s) => `<span class="chip chip-ok">✓ ${esc(s)}</span>`),
+      ...missing.map((s) => `<span class="chip chip-miss">Missing: ${esc(s)}</span>`),
+      ...extraReq.map((s) => `<span class="badge badge-prepared" style="margin:2px 4px 2px 0;">${esc(s)}</span>`),
+    ];
+    return chips.length ? chips.join("") : `<span style="font-size:12px;color:#64748b;">No structured skills extracted — review full description below.</span>`;
+  }
+
+  function openJobDetailsModal(job, matchMeta = {}, onPrepare = null) {
+    const existing = document.getElementById("jd-modal-backdrop");
+    if (existing) existing.remove();
+
+    const desc = String(job.description || "").trim() || "No detailed job description provided by source.";
+    const reqs = extractJobRequirements(desc);
+    const matched = matchMeta.matching_skills || [];
+    const missing = matchMeta.missing_skills || [];
+    const required = job.required_skills || [];
+    const driveMeta = [job.walkin_date, job.walkin_time, job.venue].filter(Boolean).join(" · ");
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "jd-modal-backdrop";
+    backdrop.className = "jd-modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="jd-modal" role="dialog" aria-modal="true" aria-label="Job Details">
+        <div class="jd-modal-head">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <h2 style="font-size:19px;margin:0;color:#0f172a;">${esc(job.title)}</h2>
+              ${job.source ? badgeHtml(job.source) : ""}
+              ${job.employment_type === "walk-in" || job.is_walkin ? `<span class="badge badge-interview_invitation">Walk-In</span>` : ""}
+            </div>
+            <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;">${esc(job.company)} · ${esc(job.location)}</p>
+            <div class="jd-meta-row" style="margin-top:8px;">
+              ${job.salary ? `<span class="jd-meta-pill" style="color:#047857;">💰 ${esc(job.salary)}</span>` : ""}
+              ${job.experience ? `<span class="jd-meta-pill">🧭 ${esc(job.experience)}</span>` : ""}
+              ${job.work_mode ? `<span class="jd-meta-pill">🏢 ${esc(job.work_mode)}</span>` : ""}
+              ${job.employment_type ? `<span class="jd-meta-pill">💼 ${esc(job.employment_type)}</span>` : ""}
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+            ${matchMeta.match_score != null ? scoreRingHtml(matchMeta.match_score) : ""}
+            <button type="button" id="jd-modal-close" class="btn btn-secondary btn-sm" aria-label="Close">✕</button>
+          </div>
+        </div>
+
+        <div class="jd-modal-body">
+          ${driveMeta ? `<div class="jd-section-box" style="background:#eef2ff;border-color:#c7d2fe;"><h4>Walk-In Drive Details</h4><p style="font-size:13px;color:#312e81;font-weight:600;">${esc(driveMeta)}</p></div>` : ""}
+          ${matchMeta.explanation ? `<div class="jd-section-box"><h4>Match Summary</h4><p style="font-size:13px;color:#334155;">${esc(matchMeta.explanation)}</p></div>` : ""}
+
+          <div class="jd-section-box">
+            <h4>All Required Skills (${Math.max(required.length, matched.length + missing.length)})</h4>
+            <div style="line-height:1.8;">${renderJobSkillChips(required, matched, missing)}</div>
+          </div>
+
+          ${reqs.length ? `
+            <div class="jd-section-box">
+              <h4>Key Requirements &amp; Qualifications (${reqs.length})</h4>
+              <ul class="jd-req-list">${reqs.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+            </div>` : ""}
+
+          <div class="jd-section-box">
+            <h4>Full Job Description</h4>
+            <div class="jd-desc-text">${esc(desc)}</div>
+          </div>
+        </div>
+
+        <div class="jd-modal-foot">
+          ${job.job_url ? `<a href="${esc(job.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">Open Source Posting ↗</a>` : ""}
+          <button type="button" id="jd-modal-ats" class="btn btn-secondary btn-sm">Check ATS in Resume Maker</button>
+          ${onPrepare ? `<button type="button" id="jd-modal-prep" class="btn btn-primary btn-sm">✨ Prepare Application</button>` : ""}
+          <button type="button" id="jd-modal-done" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => backdrop.remove();
+    backdrop.onclick = (e) => { if (e.target === backdrop) closeModal(); };
+    backdrop.querySelector("#jd-modal-close").onclick = closeModal;
+    backdrop.querySelector("#jd-modal-done").onclick = closeModal;
+    backdrop.querySelector("#jd-modal-ats").onclick = () => {
+      state.pendingAtsJob = { title: job.title || "", description: desc };
+      closeModal();
+      navigate("resumemaker");
+    };
+    const prepBtn = backdrop.querySelector("#jd-modal-prep");
+    if (prepBtn && onPrepare) {
+      prepBtn.onclick = async () => {
+        prepBtn.disabled = true;
+        prepBtn.textContent = "Preparing...";
+        closeModal();
+        await onPrepare();
+      };
+    }
+    document.body.appendChild(backdrop);
+  }
+
   /* ---------------- Page 3: Job Discovery ---------------- */
   async function renderJobs(root, flash = "", opts = {}) {
     const queryVal = opts.query ?? "Python";
@@ -1814,17 +2024,19 @@
                     </div>
                     <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;">
                       ${esc(m.job.company)} · <span style="color:#64748b;font-weight:400;">${esc(m.job.location)}</span>
+                      ${m.job.experience ? `<span style="color:#475569;font-weight:400;"> · ${esc(m.job.experience)}</span>` : ""}
                       ${m.job.salary ? `<span style="color:#059669;"> · ${esc(m.job.salary)}</span>` : ""}
                     </p>
                     <p style="font-size:12px;color:#64748b;margin-top:6px;">${esc(m.explanation)}</p>
+                    ${m.job.description ? `<p style="font-size:12px;color:#475569;margin-top:6px;line-height:1.45;">${esc(m.job.description.slice(0, 220))}${m.job.description.length > 220 ? "…" : ""}</p>` : ""}
                     <div style="margin-top:8px;">
-                      ${(m.matching_skills || []).map((s) => `<span class="chip chip-ok">✓ ${esc(s)}</span>`).join("")}
-                      ${(m.missing_skills || []).slice(0, 6).map((s) => `<span class="chip chip-miss">Missing: ${esc(s)}</span>`).join("")}
+                      ${renderJobSkillChips(m.job.required_skills, m.matching_skills, m.missing_skills)}
                     </div>
                   </div>
                   <div style="display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:10px;">
                     ${scoreRingHtml(m.match_score)}
-                    <div style="display:flex;gap:8px;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                      <button class="btn btn-secondary btn-sm" data-view-job="${esc(m.job.id)}">📄 Job Details</button>
                       <a href="${esc(m.job.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">Source ↗</a>
                       <button class="btn btn-primary btn-sm" data-prep="${esc(m.job.id)}">✨ Prepare</button>
                     </div>
@@ -1906,6 +2118,25 @@
       } catch (err) {
         $("#jobs-msg").innerHTML = alertHtml("error", err.message);
       }
+    });
+
+    root.querySelectorAll("[data-view-job]").forEach((btn) => {
+      btn.onclick = () => {
+        const matchObj = matches.find((m) => m.job.id === btn.dataset.viewJob);
+        if (!matchObj) return;
+        openJobDetailsModal(
+          matchObj.job,
+          { match_score: matchObj.match_score, matching_skills: matchObj.matching_skills, missing_skills: matchObj.missing_skills, explanation: matchObj.explanation },
+          async () => {
+            try {
+              await api("/applications/prepare", { method: "POST", body: JSON.stringify({ job_id: matchObj.job.id }) });
+              navigate("approvals");
+            } catch (err) {
+              $("#jobs-msg").innerHTML = alertHtml("error", err.message);
+            }
+          }
+        );
+      };
     });
 
     root.querySelectorAll("[data-prep]").forEach((btn) => {
@@ -2060,14 +2291,16 @@
                           <span class="badge badge-interview_invitation">Walk-In</span>
                           ${badgeHtml(w.source)}
                         </div>
-                        <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;"><strong>Company:</strong> ${esc(w.company)} · <strong>Location:</strong> ${esc(w.location)}${w.salary ? ` · <span style="color:#059669;">${esc(w.salary)}</span>` : ""}</p>
+                        <p style="font-size:13px;font-weight:600;color:#334155;margin-top:4px;"><strong>Company:</strong> ${esc(w.company)} · <strong>Location:</strong> ${esc(w.location)}${w.experience ? ` · ${esc(w.experience)}` : ""}${w.salary ? ` · <span style="color:#059669;">${esc(w.salary)}</span>` : ""}</p>
                         ${w.venue || w.walkin_date || w.walkin_time ? `<p style="font-size:12px;color:#4338ca;margin-top:4px;"><strong>Drive Details:</strong> ${esc([w.walkin_date, w.walkin_time, w.venue].filter(Boolean).join(" · "))}</p>` : ""}
-                        <p style="font-size:12px;color:#64748b;margin-top:6px;">${esc((w.description || "").slice(0, 260))}</p>
+                        <p style="font-size:12px;color:#64748b;margin-top:6px;">${esc((w.description || "").slice(0, 260))}${(w.description || "").length > 260 ? "…" : ""}</p>
+                        ${(w.required_skills || []).length || (w.matching_skills || []).length || (w.missing_skills || []).length ? `<div style="margin-top:8px;">${renderJobSkillChips(w.required_skills, w.matching_skills, w.missing_skills)}</div>` : ""}
                       </div>
                       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
                         ${w.match_score != null ? scoreRingHtml(w.match_score) : ""}
-                        <div style="display:flex;gap:8px;">
-                          <a href="${esc(w.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">Details ↗</a>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                          <button class="btn btn-secondary btn-sm" data-wi-view="${esc(w.id)}">📄 Job Details</button>
+                          <a href="${esc(w.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">Source ↗</a>
                           <button class="btn btn-primary btn-sm" data-wi-prep="${esc(w.id)}">Prepare Resume</button>
                         </div>
                       </div>
@@ -2143,6 +2376,25 @@
       }
     };
 
+    root.querySelectorAll("[data-wi-view]").forEach((btn) => {
+      btn.onclick = () => {
+        const w = (data.walk_ins || []).find((item) => item.id === btn.dataset.wiView);
+        if (!w) return;
+        openJobDetailsModal(
+          { ...w, is_walkin: true },
+          { match_score: w.match_score, matching_skills: w.matching_skills, missing_skills: w.missing_skills },
+          async () => {
+            try {
+              await api("/applications/prepare", { method: "POST", body: JSON.stringify({ job_id: w.id }) });
+              navigate("approvals");
+            } catch (err) {
+              $("#wi-msg").innerHTML = alertHtml("error", err.message);
+            }
+          }
+        );
+      };
+    });
+
     root.querySelectorAll("[data-wi-prep]").forEach((btn) => {
       btn.onclick = async () => {
         try {
@@ -2157,7 +2409,10 @@
 
   /* ---------------- Page 4: Approval Queue ---------------- */
   async function renderApprovals(root, flash = "") {
-    const items = await api("/applications/pending");
+    const [items, origProfile] = await Promise.all([
+      api("/applications/pending"),
+      api("/resume/profile").catch(() => null),
+    ]);
     if (items.length && !items.some((i) => i.id === state.selectedAppId)) {
       state.selectedAppId = items[0].id;
     }
@@ -2247,11 +2502,33 @@
                     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;">
                       <div>
                         <h2 style="font-size:20px;">${esc(selected.job?.title)}</h2>
-                        <p style="font-size:13px;color:#64748b;">${esc(selected.job?.company)} · ${esc(selected.job?.location)} · ${esc(selected.job?.source)}</p>
+                        <p style="font-size:13px;color:#64748b;">${esc(selected.job?.company)} · ${esc(selected.job?.location)} · ${esc(selected.job?.source)}${selected.job?.salary ? ` · ${esc(selected.job.salary)}` : ""}</p>
                         <p style="font-size:11px;font-family:monospace;color:#94a3b8;margin-top:4px;">🔒 Hash Lock: ${esc((selected.current_content_hash || "").slice(0, 16))}...</p>
                       </div>
-                      ${selected.job?.job_url ? `<a href="${esc(selected.job.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">View Posting ↗</a>` : ""}
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
+                        <button type="button" id="approval-view-jd-btn" class="btn btn-secondary btn-sm">📄 Full Job Details</button>
+                        ${selected.job?.job_url ? `<a href="${esc(selected.job.job_url)}" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm">View Posting ↗</a>` : ""}
+                      </div>
                     </div>
+
+                    <details class="jd-details-box" open>
+                      <summary>Job Description, Requirements &amp; Required Skills (${(selected.job?.required_skills || []).length})</summary>
+                      <div style="margin-top:10px;" class="stack">
+                        <div>
+                          <label class="field-label">Required Skills</label>
+                          <div style="margin-top:4px;line-height:1.8;">${renderJobSkillChips(selected.job?.required_skills, selected.matching_skills, selected.missing_skills)}</div>
+                        </div>
+                        ${extractJobRequirements(selected.job?.description).length ? `
+                          <div>
+                            <label class="field-label">Key Requirements</label>
+                            <ul class="jd-req-list" style="margin-top:4px;">${extractJobRequirements(selected.job?.description).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+                          </div>` : ""}
+                        <div>
+                          <label class="field-label">Full Description</label>
+                          <div class="jd-desc-text" style="margin-top:4px;max-height:220px;overflow-y:auto;">${esc(selected.job?.description || "No description provided.")}</div>
+                        </div>
+                      </div>
+                    </details>
 
                     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
                       <label class="field-label">Generated ATS Documents</label>
@@ -2269,9 +2546,37 @@
                       <label class="field-label">Tailored Resume (Editable)</label>
                       <div><label class="field-label">Summary</label><textarea id="ed-summary" rows="2" class="input">${esc(resumeObj.summary || "")}</textarea></div>
                       <div><label class="field-label">Prioritized Technical Skills (comma-separated)</label><input id="ed-skills" class="input" value="${esc((resumeObj.skills?.technical || []).join(", "))}" /></div>
+                      <details style="margin-top:4px;">
+                        <summary style="cursor:pointer;font-size:12px;font-weight:700;color:#4338ca;">Compare Original vs Tailored Resume</summary>
+                        <div class="cmp-grid" style="margin-top:8px;">
+                          <div class="cmp-box">
+                            <strong style="display:block;font-size:11px;text-transform:uppercase;color:#64748b;margin-bottom:4px;">Original Profile</strong>
+                            <p style="margin-bottom:6px;">${esc(origProfile?.summary || "No summary in original profile.")}</p>
+                            <div><strong>Skills:</strong> ${esc((origProfile?.skills?.technical || []).join(", ") || "—")}</div>
+                          </div>
+                          <div class="cmp-box" style="border-color:#c7d2fe;background:#eef2ff;">
+                            <strong style="display:block;font-size:11px;text-transform:uppercase;color:#312e81;margin-bottom:4px;">Tailored for This Job</strong>
+                            <p style="margin-bottom:6px;">${esc(resumeObj.summary || "—")}</p>
+                            <div><strong>Skills:</strong> ${esc((resumeObj.skills?.technical || []).join(", ") || "—")}</div>
+                          </div>
+                        </div>
+                      </details>
                     </div>
 
-                    <div><label class="field-label">Cover Letter (Editable)</label><textarea id="ed-cl" rows="7" class="input">${esc(selected.cover_letter_text || "")}</textarea></div>
+                    <div class="stack" style="gap:6px;">
+                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                        <label class="field-label" style="margin:0;">Cover Letter (Editable)</label>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                          <select id="cl-tone" class="input" style="width:auto;padding:4px 8px;font-size:12px;">
+                            <option value="professional">Professional Tone</option>
+                            <option value="concise">Concise Tone</option>
+                            <option value="enthusiastic">Enthusiastic Tone</option>
+                          </select>
+                          <button type="button" id="cl-regen-btn" class="btn btn-secondary btn-sm">↻ Regenerate</button>
+                        </div>
+                      </div>
+                      <textarea id="ed-cl" rows="7" class="input">${esc(selected.cover_letter_text || "")}</textarea>
+                    </div>
 
                     <div class="stack" style="gap:10px;">
                       <label class="field-label">Screening Question Answers</label>
@@ -2405,6 +2710,33 @@
       }
     });
 
+    $("#cl-regen-btn")?.addEventListener("click", async () => {
+      const btn = $("#cl-regen-btn");
+      const tone = $("#cl-tone").value;
+      btn.disabled = true;
+      btn.textContent = "Generating...";
+      try {
+        await api(`/applications/${selected.id}/cover-letter/regenerate`, {
+          method: "POST",
+          body: JSON.stringify({ tone }),
+        });
+        renderApprovals(root, alertHtml("success", `Cover letter regenerated in ${tone} tone. Please review before approving.`));
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "↻ Regenerate";
+        $("#app-msg").innerHTML = alertHtml("error", err.message);
+      }
+    });
+
+    $("#approval-view-jd-btn")?.addEventListener("click", () => {
+      if (!selected?.job) return;
+      openJobDetailsModal(selected.job, {
+        match_score: selected.match_score,
+        matching_skills: selected.matching_skills,
+        missing_skills: selected.missing_skills,
+      });
+    });
+
     $("#reject-btn")?.addEventListener("click", async () => {
       try {
         await api(`/applications/${selected.id}/reject`, {
@@ -2494,11 +2826,11 @@
 
         <div class="card table-wrap" style="padding:0;">
           <table>
-            <thead><tr><th>Role / Company</th><th>Source</th><th>Match</th><th>Status</th><th>Reference</th><th>Update</th></tr></thead>
+            <thead><tr><th>Role / Company</th><th>Source</th><th>Match</th><th>Status</th><th>Notes</th><th>Reference</th><th>Update</th></tr></thead>
             <tbody>
               ${
                 apps.length === 0
-                  ? `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:30px;">No applications found.</td></tr>`
+                  ? `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:30px;">No applications found.</td></tr>`
                   : apps
                       .map(
                         (a) => `<tr>
@@ -2506,6 +2838,12 @@
                           <td>${a.job?.job_url ? `<a href="${esc(a.job.job_url)}" target="_blank" rel="noreferrer">${esc(a.job.source)} ↗</a>` : esc(a.job?.source)}</td>
                           <td>${a.match_score != null ? `${a.match_score}%` : "—"}</td>
                           <td>${badgeHtml(a.status)}</td>
+                          <td style="min-width:160px;">
+                            <div style="display:flex;gap:4px;">
+                              <input class="input trk-note" data-nid="${esc(a.id)}" value="${esc(a.notes || "")}" placeholder="Add note / interview date..." style="padding:4px 7px;font-size:11px;" />
+                              <button type="button" class="btn btn-secondary btn-sm trk-save-note" data-sid="${esc(a.id)}" data-st="${esc(a.status)}" style="padding:4px 7px;font-size:11px;">Save</button>
+                            </div>
+                          </td>
                           <td style="font-family:monospace;font-size:11px;color:#64748b;">${esc(a.submission_reference || "—")}</td>
                           <td><select class="input trk-upd" data-aid="${esc(a.id)}" style="width:auto;padding:4px 8px;font-size:12px;">
                             ${statuses.map((s) => `<option value="${s}" ${a.status === s ? "selected" : ""}>${s.replace(/_/g, " ")}</option>`).join("")}
@@ -2539,6 +2877,19 @@
       };
     });
 
+    root.querySelectorAll(".trk-save-note").forEach((btn) => {
+      btn.onclick = async () => {
+        const noteInput = root.querySelector(`.trk-note[data-nid="${btn.dataset.sid}"]`);
+        btn.disabled = true;
+        btn.textContent = "Saved";
+        await api(`/applications/${btn.dataset.sid}/status`, {
+          method: "PUT",
+          body: JSON.stringify({ status: btn.dataset.st, notes: noteInput ? noteInput.value.trim() : "" }),
+        });
+        setTimeout(() => { btn.disabled = false; btn.textContent = "Save"; }, 800);
+      };
+    });
+
     $("#csv-btn").onclick = () => {
       const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
       const header = ["Title", "Company", "Location", "Source", "Match %", "Status", "Reference", "URL", "Submitted At"];
@@ -2557,11 +2908,13 @@
 
   /* ---------------- Page 6: Settings & Connections ---------------- */
   async function renderSettings(root, flash = "") {
-    const [settings, connectors, emailCfg] = await Promise.all([
+    const [settings, connectors, emailCfg, roleInfo] = await Promise.all([
       api("/settings"),
       api("/settings/connectors"),
       api("/settings/email"),
+      api("/settings/me/roles").catch(() => ({ is_admin: false })),
     ]);
+    const adminOverview = roleInfo?.is_admin ? await api("/settings/admin/overview").catch(() => null) : null;
 
     root.innerHTML = `
       <div class="page-head">
@@ -2649,6 +3002,34 @@
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#64748b;"><input type="checkbox" checked disabled /> Always require explicit user approval before submission</label>
           <div style="display:flex;justify-content:flex-end;"><button type="submit" class="btn btn-primary">💾 Save Settings</button></div>
         </form>
+
+        ${
+          adminOverview
+            ? `<div class="card stack" style="border-color:#c7d2fe;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <h3>Admin System Overview (Aggregate, Non-PII)</h3>
+                  <span class="badge badge-connected">${esc(adminOverview.environment)} · ${esc(adminOverview.ai_mode)}</span>
+                </div>
+                <div class="grid-4">
+                  <div class="card" style="padding:12px;"><div class="kpi-label">Total Users</div><div class="kpi-val">${adminOverview.total_users}</div></div>
+                  <div class="card" style="padding:12px;"><div class="kpi-label">Active Jobs</div><div class="kpi-val">${adminOverview.active_jobs}</div></div>
+                  <div class="card" style="padding:12px;"><div class="kpi-label">Total Applications</div><div class="kpi-val">${adminOverview.total_applications}</div></div>
+                  <div class="card" style="padding:12px;"><div class="kpi-label">Failed Submissions</div><div class="kpi-val" style="color:${adminOverview.failed_submissions ? "#dc2626" : "#059669"};">${adminOverview.failed_submissions}</div></div>
+                </div>
+              </div>`
+            : ""
+        }
+
+        <div class="card stack">
+          <h3>Account Security, Privacy &amp; Data Export</h3>
+          <p style="font-size:12px;color:#64748b;">Export your own account data (excluding secrets &amp; API keys), revoke active sessions on other devices, or review our policies.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="export-data-btn" class="btn btn-secondary btn-sm">⬇ Export My Data (JSON)</button>
+            <button type="button" id="logout-all-btn" class="btn btn-secondary btn-sm">🔒 Log Out All Devices</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-legal="privacy">Privacy Policy</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-legal="terms">Terms of Service</button>
+          </div>
+        </div>
 
         <div class="card" style="border-color:#fecaca;">
           <h3 style="color:#dc2626;">Danger Zone</h3>
@@ -2755,6 +3136,37 @@
       }
     };
 
+    root.querySelectorAll("[data-legal]").forEach((btn) => {
+      btn.onclick = (e) => { e.preventDefault(); openLegalModal(btn.dataset.legal); };
+    });
+
+    $("#export-data-btn")?.addEventListener("click", async () => {
+      try {
+        const dump = await api("/settings/export");
+        const url = URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `applypilot-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        $("#set-msg").innerHTML = alertHtml("success", "Exported your account data JSON (secrets excluded).");
+      } catch (err) {
+        $("#set-msg").innerHTML = alertHtml("error", err.message);
+      }
+    });
+
+    $("#logout-all-btn")?.addEventListener("click", async () => {
+      if (!confirm("Revoke all active sessions on every device and sign out now?")) return;
+      try {
+        await api("/auth/logout-all", { method: "POST" });
+      } catch (_) {}
+      setToken(null);
+      state.user = null;
+      showView("landing");
+    });
+
     $("#del-acct-btn").onclick = async () => {
       if (!confirm("Permanently delete your account and ALL data?")) return;
       try {
@@ -2768,8 +3180,61 @@
     };
   }
 
+  function openLegalModal(kind) {
+    const existing = document.getElementById("jd-modal-backdrop");
+    if (existing) existing.remove();
+    const isPrivacy = kind !== "terms";
+    const title = isPrivacy ? "Privacy Policy" : "Terms of Service";
+    const bodyHtml = isPrivacy
+      ? `<p>ApplyPilot stores only the information you provide (account details, uploaded resumes, job preferences, applications, and activity logs) to match jobs and prepare applications.</p>
+         <ul class="jd-req-list">
+           <li><strong>Passwords &amp; Sessions:</strong> Passwords are hashed with <code>bcrypt</code>. Signing out or clicking "Log Out All Devices" revokes JWT tokens server-side.</li>
+           <li><strong>Sensitive Credentials:</strong> Optional saved API keys, Gmail App Passwords, and phone fields are encrypted at rest with Fernet when <code>ENCRYPTION_KEY</code> is configured on the server.</li>
+           <li><strong>Data Control:</strong> You can delete individual resumes, export your data as JSON, or permanently delete your entire account at any time from Settings.</li>
+           <li><strong>User Isolation:</strong> All protected API routes scope database queries to the authenticated user account.</li>
+         </ul>`
+      : `<p>By using ApplyPilot, you agree to use the platform responsibly and honestly:</p>
+         <ul class="jd-req-list">
+           <li><strong>Human Approval Required:</strong> ApplyPilot never submits applications or sends recruiter emails without your explicit approval or confirmation.</li>
+           <li><strong>Truthful Candidate Data:</strong> You remain responsible for verifying that all resume details, tailored documents, and screening answers are accurate before approving.</li>
+           <li><strong>Platform Compliance:</strong> Third-party job boards (LinkedIn, Naukri, Indeed, Wellfound, Internshala) are linked for manual application unless official authorized API access is configured.</li>
+           <li><strong>No Guarantee:</strong> ATS scores and match percentages are transparent guidance tools and do not guarantee interviews or job offers.</li>
+         </ul>`;
+    const backdrop = document.createElement("div");
+    backdrop.id = "jd-modal-backdrop";
+    backdrop.className = "jd-modal-backdrop";
+    backdrop.innerHTML = `<div class="jd-modal" style="max-width:620px;" role="dialog" aria-modal="true">
+      <div class="jd-modal-head"><h2 style="font-size:18px;margin:0;">${title}</h2><button type="button" id="legal-close" class="btn btn-secondary btn-sm">✕</button></div>
+      <div class="jd-modal-body" style="font-size:13px;line-height:1.6;color:#334155;">${bodyHtml}</div>
+      <div class="jd-modal-foot"><button type="button" id="legal-ok" class="btn btn-primary btn-sm">Close</button></div>
+    </div>`;
+    const close = () => backdrop.remove();
+    backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
+    backdrop.querySelector("#legal-close").onclick = close;
+    backdrop.querySelector("#legal-ok").onclick = close;
+    document.body.appendChild(backdrop);
+  }
+
   /* ---------------- Bootstrap ---------------- */
   function bindShellEvents() {
+    const appShell = $("#view-app");
+    const themeBtn = $("#theme-toggle-btn");
+    const applyTheme = (mode) => {
+      if (appShell) appShell.dataset.theme = mode;
+      if (themeBtn) themeBtn.textContent = mode === "dark" ? "☀️" : "🌙";
+    };
+    applyTheme(localStorage.getItem("applypilot_theme") || "light");
+    themeBtn?.addEventListener("click", () => {
+      const next = (appShell?.dataset.theme === "dark") ? "light" : "dark";
+      localStorage.setItem("applypilot_theme", next);
+      applyTheme(next);
+    });
+    document.querySelectorAll("[data-legal]").forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        openLegalModal(link.dataset.legal);
+      });
+    });
     document.querySelectorAll("[data-backend-path]").forEach((link) => {
       link.setAttribute("href", `${API_HOST}${link.dataset.backendPath}`);
     });

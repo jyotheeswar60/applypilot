@@ -1,8 +1,11 @@
-"""Notifications routes."""
+"""Notifications and user reminders routes."""
 
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -12,6 +15,13 @@ from app.models.user import User
 from app.schemas.settings import NotificationOut
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
+
+
+class ReminderCreate(BaseModel):
+    message: str = Field(..., min_length=3, max_length=500)
+    due_date: Optional[str] = Field(default=None, max_length=40)
+    company: Optional[str] = Field(default=None, max_length=120)
+    role: Optional[str] = Field(default=None, max_length=120)
 
 
 @router.get("", response_model=list[NotificationOut])
@@ -57,3 +67,45 @@ def mark_all_read(
     )
     db.commit()
     return {"marked_read": updated}
+
+
+@router.post("/reminders", response_model=NotificationOut, status_code=status.HTTP_201_CREATED)
+def create_reminder(
+    payload: ReminderCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Notification:
+    """Create a personal interview or follow-up reminder stored in the user's notifications."""
+    notif = Notification(
+        user_id=current_user.id,
+        notification_type="reminder",
+        message=payload.message.strip(),
+        read=False,
+        metadata_json={
+            "due_date": (payload.due_date or "").strip(),
+            "company": (payload.company or "").strip(),
+            "role": (payload.role or "").strip(),
+        },
+    )
+    db.add(notif)
+    db.commit()
+    db.refresh(notif)
+    return notif
+
+
+@router.delete("/{notification_id}")
+def delete_notification(
+    notification_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    notif = (
+        db.query(Notification)
+        .filter(Notification.id == notification_id, Notification.user_id == current_user.id)
+        .first()
+    )
+    if notif is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found.")
+    db.delete(notif)
+    db.commit()
+    return {"message": "Notification deleted."}

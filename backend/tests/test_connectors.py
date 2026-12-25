@@ -147,6 +147,8 @@ def test_walkins_monthly_filter_and_daily_check(client, monkeypatch) -> None:
     body = wi_blr.json()
     assert body["total_walkins"] == 1
     assert body["walk_ins"][0]["venue"] == "Manyata Tech Park, Block B"
+    assert isinstance(body["walk_ins"][0]["required_skills"], list)
+    assert "python" in [s.lower() for s in body["walk_ins"][0]["required_skills"]]
     assert len(body["platform_links"]) == 4
 
     # Filtering by both job title (query) and location narrows results and updates platform links

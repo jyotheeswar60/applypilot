@@ -102,6 +102,13 @@ class Settings(BaseSettings):
     # Optional secret for GitHub Actions / external daily cron trigger
     cron_secret: str = ""
 
+    # Comma-separated email allowlist for aggregate read-only Admin Overview
+    admin_emails: str = ""
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

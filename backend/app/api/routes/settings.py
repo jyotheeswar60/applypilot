@@ -7,12 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.connectors.registry import get_all_connectors, list_connector_statuses
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import encrypt_field
 from app.core.storage import get_storage
-from app.models.activity import ActivityLog
-from app.models.application import ApplicationDocument
-from app.models.resume import Resume
+from app.models.activity import ActivityLog, Notification
+from app.models.application import Application, ApplicationDocument
+from app.models.job import Job, JobMatch
+from app.models.resume import CandidateProfile, JobPreference, Resume
 from app.models.user import ConnectorConfig, User, UserSettings
 from app.schemas.auth import MessageResponse
 from app.schemas.settings import (
@@ -311,3 +313,148 @@ def delete_account(
     db.delete(current_user)
     db.commit()
     return MessageResponse(message="Your account and all associated data have been permanently deleted.")
+
+
+@router.get("/export")
+def export_user_data(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Export all data belonging to the authenticated user (excludes secrets, hashes & API keys)."""
+    profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == current_user.id).first()
+    prefs = db.query(JobPreference).filter(JobPreference.user_id == current_user.id).first()
+    user_set = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
+    resumes = db.query(Resume).filter(Resume.user_id == current_user.id).all()
+    matches = db.query(JobMatch).filter(JobMatch.user_id == current_user.id).all()
+    apps = db.query(Application).filter(Application.user_id == current_user.id).all()
+    notifs = db.query(Notification).filter(Notification.user_id == current_user.id).all()
+    logs = (
+        db.query(ActivityLog)
+        .filter(ActivityLog.user_id == current_user.id)
+        .order_by(ActivityLog.created_at.desc())
+        .limit(200)
+        .all()
+    )
+
+    return {
+        "account": {
+            "id": current_user.id,
+            "name": current_user.name,
+            "email": current_user.email,
+            "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
+        },
+        "profile": {
+            "full_name": profile.full_name,
+            "summary": profile.summary,
+            "current_city": profile.current_city,
+            "skills": profile.skills,
+            "education": profile.education,
+            "experience": profile.experience,
+            "projects": profile.projects,
+            "certifications": profile.certifications,
+            "achievements": profile.achievements,
+        }
+        if profile
+        else None,
+        "preferences": {
+            "preferred_roles": prefs.preferred_roles,
+            "preferred_locations": prefs.preferred_locations,
+            "employment_type": prefs.employment_type,
+            "work_mode": prefs.work_mode,
+            "notice_period": prefs.notice_period,
+            "willing_to_relocate": prefs.willing_to_relocate,
+        }
+        if prefs
+        else None,
+        "settings": {
+            "job_search_frequency_hours": user_set.job_search_frequency_hours,
+            "minimum_match_score": user_set.minimum_match_score,
+            "email_notifications_enabled": user_set.email_notifications_enabled,
+            "auto_prepare_applications": user_set.auto_prepare_applications,
+            "require_approval_always": user_set.require_approval_always,
+        }
+        if user_set
+        else None,
+        "resumes": [
+            {
+                "id": r.id,
+                "filename": r.filename,
+                "is_primary": r.is_primary,
+                "file_size_bytes": r.file_size_bytes,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in resumes
+        ],
+        "job_matches": [
+            {
+                "job_id": m.job_id,
+                "match_score": m.match_score,
+                "matching_skills": m.matching_skills,
+                "missing_skills": m.missing_skills,
+            }
+            for m in matches
+        ],
+        "applications": [
+            {
+                "id": a.id,
+                "job_id": a.job_id,
+                "status": a.status,
+                "submission_channel": a.submission_channel,
+                "submission_reference": a.submission_reference,
+                "notes": a.notes,
+                "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
+            }
+            for a in apps
+        ],
+        "notifications": [
+            {"id": n.id, "type": n.notification_type, "message": n.message, "read": n.read}
+            for n in notifs
+        ],
+        "recent_activity": [
+            {"action": l.action, "created_at": l.created_at.isoformat() if l.created_at else None}
+            for l in logs
+        ],
+    }
+
+
+@router.get("/me/roles")
+def get_my_roles(current_user: User = Depends(get_current_user)) -> dict:
+    cfg = get_settings()
+    return {"is_admin": current_user.email.lower().strip() in cfg.admin_email_set}
+
+
+@router.get("/admin/overview")
+def get_admin_overview(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Aggregate read-only system metrics for allowlisted admins (zero candidate PII/resumes exposed)."""
+    cfg = get_settings()
+    if current_user.email.lower().strip() not in cfg.admin_email_set:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access required.",
+        )
+
+    total_users = db.query(User).count()
+    active_users = db.query(User).filter(User.is_active.is_(True)).count()
+    total_jobs = db.query(Job).count()
+    active_jobs = db.query(Job).filter(Job.is_active.is_(True)).count()
+    apps = db.query(Application.status).all()
+    by_status: dict[str, int] = {}
+    for (st,) in apps:
+        by_status[st] = by_status.get(st, 0) + 1
+
+    return {
+        "environment": cfg.app_env,
+        "ai_mode": "openai" if cfg.is_openai_configured else "deterministic_fallback",
+        "database_status": "connected",
+        "total_users": total_users,
+        "active_users": active_users,
+        "total_jobs": total_jobs,
+        "active_jobs": active_jobs,
+        "total_applications": len(apps),
+        "applications_by_status": by_status,
+        "failed_submissions": by_status.get("submission_failed", 0),
+        "configured_connectors": len(get_all_connectors()),
+    }

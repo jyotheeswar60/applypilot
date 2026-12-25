@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.application_preparation import ApplicationPreparationAgent
@@ -883,6 +884,43 @@ def update_application_content(
     db.commit()
     db.refresh(app_obj)
     return _serialize_application(db, app_obj)
+
+
+class CoverLetterRegenerateRequest(BaseModel):
+    tone: str = Field(default="professional", pattern="^(professional|concise|enthusiastic)$")
+
+
+@router.post("/{application_id}/cover-letter/regenerate", response_model=ApplicationOut)
+def regenerate_cover_letter(
+    application_id: str,
+    payload: CoverLetterRegenerateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ApplicationOut:
+    """Regenerate the cover letter in a chosen tone (professional/concise/enthusiastic) and reset approval hash."""
+    app_obj = _get_owned_application(db, application_id, current_user.id)
+    if app_obj.status == ApplicationStatus.SUBMITTED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot modify an application that has already been submitted.",
+        )
+    profile = _profile_agent.serialize_profile(_profile_agent.get_or_create_profile(db, current_user))
+    match = (
+        db.query(JobMatch)
+        .filter(JobMatch.user_id == current_user.id, JobMatch.job_id == app_obj.job_id)
+        .first()
+    )
+    matched_skills = (match.matching_skills or []) if match else []
+    new_letter, mode_c = _cover_letter_agent.generate(
+        profile=profile, job=app_obj.job, matched_skills=matched_skills, tone=payload.tone
+    )
+    app_obj.ai_mode = mode_c
+    return update_application_content(
+        application_id=application_id,
+        payload=ApplicationContentUpdate(cover_letter_text=new_letter),
+        current_user=current_user,
+        db=db,
+    )
 
 
 @router.post("/{application_id}/approve", response_model=SubmissionResult)

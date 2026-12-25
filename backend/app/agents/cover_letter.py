@@ -26,8 +26,12 @@ class CoverLetterAgent:
         profile: dict[str, Any],
         job: Job,
         matched_skills: list[str],
+        tone: str = "professional",
     ) -> tuple[str, str]:
-        """Return (cover_letter_text, ai_mode)."""
+        """Return (cover_letter_text, ai_mode). Supports tones: professional, concise, enthusiastic."""
+        norm_tone = tone.lower().strip() if tone else "professional"
+        if norm_tone not in {"professional", "concise", "enthusiastic"}:
+            norm_tone = "professional"
         candidate_name = profile.get("full_name") or "Candidate"
         if self.ai_client.is_available:
             safe_profile = {
@@ -41,6 +45,7 @@ class CoverLetterAgent:
                 "education": (profile.get("education") or [])[:2],
             }
             prompt = (
+                f"Tone: {norm_tone}\n"
                 f"Company: {job.company}\nJob Title: {job.title}\nLocation: {job.location}\n"
                 f"Verified Candidate Information:\n{json.dumps(safe_profile, default=str)}\n"
                 f"Matched Skills: {', '.join(matched_skills)}\n\n"
@@ -55,17 +60,37 @@ class CoverLetterAgent:
             if ai_text:
                 return ai_text, "openai"
 
-        # Grounded deterministic cover letter template
+        # Grounded deterministic cover letter templates by tone
         skills_list = matched_skills or (profile.get("skills") or {}).get("technical", [])[:5]
         skills_phrase = ", ".join(skills_list[:6]) if skills_list else "the core technologies listed in the role"
         projects = profile.get("projects") or []
         experience = profile.get("experience") or []
 
+        if norm_tone == "concise":
+            lines = [
+                f"Dear {job.company} Hiring Team,",
+                "",
+                f"I am applying for the {job.title} role at {job.company}. My verified experience includes {skills_phrase}.",
+            ]
+            if experience:
+                top_exp = experience[0]
+                comp = f" at {top_exp['company']}" if top_exp.get("company") else ""
+                lines.append(f"Most recently, I served as {top_exp.get('title') or 'a team member'}{comp}.")
+            elif projects:
+                lines.append(f"A relevant highlight is my project {projects[0].get('name') or 'below'}.")
+            lines.extend(["", "Thank you for considering my application.", "", "Best regards,", candidate_name])
+            return "\n".join(lines), "deterministic_fallback"
+
+        opener = (
+            f"I am genuinely excited to apply for the {job.title} role at {job.company}"
+            if norm_tone == "enthusiastic"
+            else f"I am writing to express my interest in the {job.title} position at {job.company}"
+        )
         lines = [
             f"Dear {job.company} Hiring Team,",
             "",
             (
-                f"I am writing to express my interest in the {job.title} position at {job.company}"
+                opener
                 + (f" ({job.location})" if job.location else "")
                 + f". My background aligns with this opportunity through verified skills in {skills_phrase}."
             ),
@@ -87,12 +112,10 @@ class CoverLetterAgent:
             )
             lines.append("")
 
-        lines.extend(
-            [
-                f"I would welcome the opportunity to discuss how my background can contribute to {job.company}. Thank you for your time and consideration.",
-                "",
-                "Sincerely,",
-                candidate_name,
-            ]
+        closing = (
+            f"I would be thrilled to speak with your team about how I can contribute to {job.company}'s upcoming goals. Thank you for your time and consideration!"
+            if norm_tone == "enthusiastic"
+            else f"I would welcome the opportunity to discuss how my background can contribute to {job.company}. Thank you for your time and consideration."
         )
-        return "\n".join(lines), "deterministic_fallback"
+        lines.extend(["", closing, "", "Sincerely,", candidate_name])
+        return "\n".join([l for l in lines if l != "" or True]).replace("\n\n\n", "\n\n"), "deterministic_fallback"

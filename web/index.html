@@ -10,7 +10,7 @@
     />
     <!-- Production backend URL used automatically on applypilot.online / github.io (localhost still uses :8000) -->
     <meta name="applypilot-api-url" content="https://api.applypilot.online" />
-    <link rel="stylesheet" href="./styles.css?v=11" />
+    <link rel="stylesheet" href="./styles.css?v=13" />
   </head>
   <body>
     <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
@@ -77,7 +77,7 @@
           <div class="mockup-window" aria-label="ApplyPilot workspace preview">
             <div class="mockup-chrome">
               <div class="dots"><i></i><i></i><i></i></div>
-              <div class="mockup-url">app.applypilot.in/dashboard</div>
+              <div class="mockup-url">applypilot.online/dashboard</div>
               <span class="badge badge-submitted">Live</span>
             </div>
             <div class="mockup-body">
@@ -378,9 +378,9 @@
             <div class="footer-col">
               <h4>Resources</h4>
               <ul>
-                <li><a href="http://localhost:8000/docs" data-backend-path="/docs" target="_blank" rel="noreferrer">API Documentation</a></li>
-                <li><a href="http://localhost:8000/redoc" data-backend-path="/redoc" target="_blank" rel="noreferrer">ReDoc Reference</a></li>
-                <li><a href="http://localhost:8000/health" data-backend-path="/health" target="_blank" rel="noreferrer">System Status</a></li>
+                <li><a href="https://api.applypilot.online/docs" data-backend-path="/docs" target="_blank" rel="noreferrer">API Documentation</a></li>
+                <li><a href="https://api.applypilot.online/redoc" data-backend-path="/redoc" target="_blank" rel="noreferrer">ReDoc Reference</a></li>
+                <li><a href="https://api.applypilot.online/health" data-backend-path="/health" target="_blank" rel="noreferrer">System Status</a></li>
                 <li><a href="https://github.com/jyotheeswar60/applypilot" target="_blank" rel="noreferrer">GitHub Repository</a></li>
               </ul>
             </div>
@@ -389,8 +389,9 @@
               <h4>Company</h4>
               <ul>
                 <li><a href="#faq">FAQ</a></li>
-                <li><a href="mailto:support@applypilot.in">Contact Support</a></li>
-                <li><a href="#security">Privacy &amp; Compliance</a></li>
+                <li><a href="mailto:jyotheeswarr60@gmail.com">Contact Support</a></li>
+                <li><a href="#privacy" data-legal="privacy">Privacy Policy</a></li>
+                <li><a href="#terms" data-legal="terms">Terms of Service</a></li>
                 <li><a href="https://github.com/jyotheeswar60/applypilot/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT License</a></li>
               </ul>
             </div>
@@ -511,17 +512,20 @@
               Approval gate active · No application is submitted without explicit sign-off
             </span>
           </div>
-          <div class="notif-wrap">
-            <button id="notif-btn" class="notif-btn" aria-label="Notifications">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              <span id="notif-badge" class="notif-count hidden">0</span>
-            </button>
-            <div id="notif-panel" class="notif-panel hidden">
-              <div class="notif-panel-head">
-                <span>Notifications</span>
-                <button id="notif-read-all" class="btn btn-secondary btn-sm" style="padding:3px 8px;">Mark all read</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button id="theme-toggle-btn" class="notif-btn" type="button" title="Toggle Dark / Light Mode" aria-label="Toggle theme">🌙</button>
+            <div class="notif-wrap">
+              <button id="notif-btn" class="notif-btn" aria-label="Notifications">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span id="notif-badge" class="notif-count hidden">0</span>
+              </button>
+              <div id="notif-panel" class="notif-panel hidden">
+                <div class="notif-panel-head">
+                  <span>Notifications</span>
+                  <button id="notif-read-all" class="btn btn-secondary btn-sm" style="padding:3px 8px;">Mark all read</button>
+                </div>
+                <div id="notif-list" class="notif-list"></div>
               </div>
-              <div id="notif-list" class="notif-list"></div>
             </div>
           </div>
         </header>
@@ -529,6 +533,6 @@
       </div>
     </div>
 
-    <script src="./app.js?v=12"></script>
+    <script src="./app.js?v=14"></script>
   </body>
 </html>

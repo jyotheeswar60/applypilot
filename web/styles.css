@@ -1711,3 +1711,218 @@ tr:hover td {
 }
 .rm-kw-hit { background: #dcfce7; color: #166534; }
 .rm-kw-miss { background: #fee2e2; color: #991b1b; }
+
+/* ---------- Job Details Modal & Full Description ---------- */
+.jd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.jd-modal {
+  background: #fff;
+  border-radius: 14px;
+  max-width: 780px;
+  width: 100%;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+}
+.jd-modal-head {
+  padding: 18px 22px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  background: #f8fafc;
+}
+.jd-modal-body {
+  padding: 18px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.jd-modal-foot {
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  background: #f8fafc;
+}
+.jd-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+}
+.jd-meta-pill {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-weight: 600;
+}
+.jd-section-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.jd-section-box h4 {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #312e81;
+  margin-bottom: 8px;
+}
+.jd-desc-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #334155;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.jd-req-list {
+  margin: 0 0 0 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+.jd-req-list li + li { margin-top: 4px; }
+.jd-details-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 10px 14px;
+}
+.jd-details-box summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #312e81;
+}
+
+/* ---------- Dashboard Dark Mode (scoped to #view-app; login page untouched) ---------- */
+#view-app[data-theme="dark"] {
+  background: #0b1120;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .topbar {
+  background: #0f172a;
+  border-color: #1e293b;
+}
+#view-app[data-theme="dark"] .topbar-note { color: #cbd5e1; }
+#view-app[data-theme="dark"] .content { background: #0b1120; }
+#view-app[data-theme="dark"] .card {
+  background: #111827;
+  border-color: #1f2937;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .card h1,
+#view-app[data-theme="dark"] .card h2,
+#view-app[data-theme="dark"] .card h3,
+#view-app[data-theme="dark"] .page-head h1,
+#view-app[data-theme="dark"] .kpi-val {
+  color: #f8fafc;
+}
+#view-app[data-theme="dark"] .page-head p,
+#view-app[data-theme="dark"] .kpi-label,
+#view-app[data-theme="dark"] .field-label {
+  color: #94a3b8;
+}
+#view-app[data-theme="dark"] .input,
+#view-app[data-theme="dark"] select.input,
+#view-app[data-theme="dark"] textarea.input {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+#view-app[data-theme="dark"] .btn-secondary,
+#view-app[data-theme="dark"] .notif-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .notif-panel {
+  background: #111827;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .table-wrap th {
+  background: #0f172a;
+  color: #94a3b8;
+  border-color: #1e293b;
+}
+#view-app[data-theme="dark"] .table-wrap td {
+  border-color: #1e293b;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .jd-details-box,
+#view-app[data-theme="dark"] .jd-section-box,
+#view-app[data-theme="dark"] .rm-ats-card,
+#view-app[data-theme="dark"] .rm-ats-score-box,
+#view-app[data-theme="dark"] .rm-role-row {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .approval-card-item {
+  background: #111827;
+  border-color: #1f2937;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .approval-card-item.selected {
+  background: #1e1b4b;
+  border-color: #6366f1;
+}
+#view-app[data-theme="dark"] .tpl-card {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+#view-app[data-theme="dark"] .tpl-card strong { color: #f8fafc; }
+
+/* ---------- Resume Compare & Progress Bar ---------- */
+.cmp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.cmp-box {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+  color: #334155;
+}
+.prog-track {
+  width: 100%;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4338ca, #059669);
+  border-radius: 999px;
+}
+@media (max-width: 780px) {
+  .cmp-grid { grid-template-columns: 1fr; }
+}

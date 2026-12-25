@@ -223,6 +223,32 @@ def logout(
     return MessageResponse(message="Logged out successfully.")
 
 
+@router.post("/logout-all", response_model=MessageResponse)
+def logout_all_devices(
+    token_payload: dict = Depends(get_current_token_payload),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    """Revoke the current token and invalidate all previously issued sessions for this user."""
+    jti = token_payload.get("jti")
+    exp_ts = token_payload.get("exp")
+    if jti and db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is None:
+        exp_dt = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if exp_ts else datetime.now(timezone.utc) + timedelta(hours=1)
+        db.add(RevokedToken(jti=jti, expires_at=exp_dt))
+    # Advance by 1 second so tokens issued within the same integer second are also rejected
+    revoke_ts = datetime.now(timezone.utc) + timedelta(seconds=1)
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="logout_all",
+            details={"revoked_before": revoke_ts.isoformat()},
+            created_at=revoke_ts,
+        )
+    )
+    db.commit()
+    return MessageResponse(message="Logged out from all devices. Please sign in again.")
+
+
 @router.get("/me", response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)) -> UserOut:
     return _serialize_user(current_user)

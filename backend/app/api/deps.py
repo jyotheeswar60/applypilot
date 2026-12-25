@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -9,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.models.activity import ActivityLog
 from app.models.user import RevokedToken, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -56,6 +59,27 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account not found or inactive.",
         )
+
+    # Check if user triggered "logout from all devices" after this token was issued
+    logout_all = (
+        db.query(ActivityLog)
+        .filter(ActivityLog.user_id == user.id, ActivityLog.action == "logout_all")
+        .order_by(ActivityLog.created_at.desc())
+        .first()
+    )
+    if logout_all is not None and logout_all.created_at is not None:
+        cutoff_dt = logout_all.created_at
+        if cutoff_dt.tzinfo is None:
+            cutoff_dt = cutoff_dt.replace(tzinfo=timezone.utc)
+        iat_ts = payload.get("iat")
+        if iat_ts is not None:
+            issued_dt = datetime.fromtimestamp(iat_ts, tz=timezone.utc)
+            if issued_dt < cutoff_dt:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Session revoked by logout from all devices. Please sign in again.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     return user
 
 
