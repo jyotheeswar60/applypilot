@@ -14,6 +14,7 @@ from app.agents.candidate_profile import CandidateProfileAgent
 from app.agents.job_discovery import JobDiscoveryAgent, extract_skills_from_description
 from app.agents.job_matching import JobMatchingAgent
 from app.api.deps import get_current_user
+from app.core.access import get_tier_limits, is_guest_user
 from app.connectors.base import location_matches
 from app.connectors.registry import get_all_connectors, get_user_connector_search_extras
 from app.core.config import get_settings
@@ -201,7 +202,8 @@ def get_job_matches(
         term = f"%{query.strip()}%"
         q = q.filter((Job.title.ilike(term)) | (Job.company.ilike(term)) | (Job.description.ilike(term)))
 
-    matches = q.order_by(JobMatch.match_score.desc()).limit(limit).all()
+    effective_limit = min(limit, get_tier_limits(is_guest_user(current_user))["job_matches_per_search"])
+    matches = q.order_by(JobMatch.match_score.desc()).limit(effective_limit).all()
     if location:
         matches = [m for m in matches if location_matches(location, m.job.location)]
     if skill:

@@ -102,6 +102,19 @@ class Settings(BaseSettings):
     # Anonymous session retention window (days)
     anonymous_session_retention_days: int = 30
 
+    # Freemium usage limits (server-enforced; configurable via env vars)
+    guest_max_resumes: int = 1
+    guest_resume_analyses_per_day: int = 3
+    guest_job_matches_per_search: int = 10
+    guest_cover_letters_per_day: int = 2
+    guest_ai_requests_per_day: int = 5
+
+    registered_max_resumes: int = 10
+    registered_resume_analyses_per_day: int = 30
+    registered_job_matches_per_search: int = 200
+    registered_cover_letters_per_day: int = 25
+    registered_ai_requests_per_day: int = 100
+
     # Optional secret for GitHub Actions / external daily cron trigger
     cron_secret: str = ""
 

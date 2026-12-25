@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.agents.candidate_profile import CandidateProfileAgent
 from app.agents.resume_intelligence import ResumeIntelligenceAgent
 from app.api.deps import get_current_user
+from app.core.access import check_and_record_usage, get_tier_limits, is_guest_user
 from app.core.database import get_db
 from app.core.storage import get_storage
 from app.models.activity import ActivityLog
@@ -54,6 +55,25 @@ async def upload_resume(
     )
 
     parsed_data, ai_mode = _resume_agent.parse(raw_text)
+
+    # Guest users hold 1 active resume at a time — replace previous guest file automatically
+    existing_resumes = (
+        db.query(Resume)
+        .filter(Resume.user_id == current_user.id)
+        .order_by(Resume.created_at.desc())
+        .all()
+    )
+    max_resumes = get_tier_limits(is_guest_user(current_user))["max_resumes"]
+    if is_guest_user(current_user) and len(existing_resumes) >= max_resumes:
+        for old in existing_resumes:
+            get_storage().delete(old.original_file_url)
+            db.delete(old)
+        db.flush()
+    elif not is_guest_user(current_user) and len(existing_resumes) >= max_resumes:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Maximum of {max_resumes} stored resumes reached. Please delete an older resume first.",
+        )
 
     # Mark previous primary resumes as non-primary while preserving originals
     db.query(Resume).filter(Resume.user_id == current_user.id, Resume.is_primary.is_(True)).update(
@@ -147,9 +167,17 @@ class ResumeAnalyzeRequest(BaseModel):
 @router.post("/analyze")
 def analyze_resume_for_ats(
     payload: ResumeAnalyzeRequest,
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> dict:
-    """Compute ATS readiness score (0-100), suited job titles, and target JD keyword match."""
+    """Compute ATS readiness score (0-100), suited job titles, and target JD keyword match (rate-limited by tier)."""
+    check_and_record_usage(
+        db,
+        current_user,
+        action="usage_resume_analysis",
+        limit_key="resume_analyses_per_day",
+        friendly_name="resume analyses",
+    )
     return analyze_resume_ats(
         resume_data=payload.resume_data,
         template=payload.template,

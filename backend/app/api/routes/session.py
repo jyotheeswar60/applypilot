@@ -8,21 +8,26 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.candidate_profile import CandidateProfileAgent
+from app.agents.cover_letter import CoverLetterAgent
 from app.api.deps import SESSION_COOKIE_NAME, _extract_token, get_current_user
+from app.core.access import check_and_record_usage, get_usage_summary
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import create_access_token, decode_access_token, hash_password
 from app.core.storage import get_storage
 from app.models.activity import ActivityLog
 from app.models.application import ApplicationDocument
+from app.models.job import Job
 from app.models.resume import Resume
 from app.models.user import RevokedToken, User, UserSettings
 
-router = APIRouter(prefix="/session", tags=["Anonymous Session"])
+router = APIRouter(prefix="/session", tags=["Guest Session & Usage"])
 _profile_agent = CandidateProfileAgent()
+_cover_letter_agent = CoverLetterAgent()
 
 ANON_DOMAIN = "@session.applypilot.local"
 
@@ -136,6 +141,59 @@ def get_session_info(current_user: User = Depends(get_current_user)) -> dict:
     """Return safe metadata for the active anonymous session."""
     retention_days = max(1, get_settings().anonymous_session_retention_days)
     return _session_payload(current_user, None, None, retention_days)
+
+
+@router.get("/usage")
+def get_my_usage(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return server-derived tier (guest/registered), feature permissions, and remaining daily usage."""
+    return get_usage_summary(db, current_user)
+
+
+class SampleCoverLetterRequest(BaseModel):
+    job_title: str = Field(..., min_length=2, max_length=150)
+    company: str = Field(..., min_length=1, max_length=150)
+    location: str = Field(default="India", max_length=120)
+    description: str = Field(default="", max_length=5000)
+    tone: str = Field(default="professional", pattern="^(professional|concise|enthusiastic|entry_level|experienced)$")
+
+
+@router.post("/sample-cover-letter")
+def generate_sample_cover_letter(
+    payload: SampleCoverLetterRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Generate a grounded cover letter sample for guests & registered users (enforces daily limits)."""
+    check_and_record_usage(
+        db,
+        current_user,
+        action="usage_cover_letter",
+        limit_key="cover_letters_per_day",
+        friendly_name="cover letter generations",
+    )
+    profile = _profile_agent.serialize_profile(_profile_agent.get_or_create_profile(db, current_user))
+    pseudo_job = Job(
+        fingerprint="sample",
+        title=payload.job_title.strip(),
+        company=payload.company.strip(),
+        location=payload.location.strip(),
+        description=payload.description.strip(),
+        source="sample",
+        job_url="https://applypilot.online",
+    )
+    matched = (profile.get("skills") or {}).get("technical", [])[:6]
+    text, ai_mode = _cover_letter_agent.generate(
+        profile=profile, job=pseudo_job, matched_skills=matched, tone=payload.tone
+    )
+    return {
+        "cover_letter": text,
+        "tone": payload.tone,
+        "ai_mode": ai_mode,
+        "usage": get_usage_summary(db, current_user),
+    }
 
 
 @router.delete("/clear")

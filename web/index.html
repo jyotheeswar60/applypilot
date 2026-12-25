@@ -10,7 +10,7 @@
     />
     <!-- Production backend URL used automatically on applypilot.online / github.io (localhost still uses :8000) -->
     <meta name="applypilot-api-url" content="https://api.applypilot.online" />
-    <link rel="stylesheet" href="./styles.css?v=15" />
+    <link rel="stylesheet" href="./styles.css?v=16" />
   </head>
   <body>
     <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
@@ -29,14 +29,15 @@
 
           <nav class="site-links" aria-label="Primary navigation">
             <a href="#features">Product</a>
+            <a href="#access-tiers">Guest vs Free</a>
             <a href="#how-it-works">How It Works</a>
             <a href="#security">Security</a>
             <a href="#faq">FAQ</a>
           </nav>
 
           <div class="site-cta">
-            <a href="#features" class="btn btn-ghost">Explore Features</a>
-            <button class="btn btn-primary" data-start-app="overview">Start Finding Jobs</button>
+            <button class="btn btn-ghost" data-open-auth="login">Sign Up / Login</button>
+            <button class="btn btn-primary" data-start-app="overview">Try for Free – No Sign-up Required</button>
           </div>
         </div>
       </header>
@@ -57,12 +58,12 @@
             </p>
             <div class="hero-buttons">
               <button class="btn btn-primary btn-lg" data-start-app="jobs">
-                Start for Free – No Sign-up Required
+                Try for Free – No Sign-up Required
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
               </button>
-              <a href="#features" class="btn btn-secondary btn-lg">
-                Explore Features
-              </a>
+              <button class="btn btn-secondary btn-lg" data-open-auth="login">
+                Sign Up / Login
+              </button>
             </div>
             <div class="hero-trust">
               <span><b class="check-dot">✓</b> No sign-up required</span>
@@ -331,6 +332,47 @@
         </div>
       </section>
 
+      <!-- Guest vs Registered Free Comparison -->
+      <section id="access-tiers" class="band band-muted">
+        <div class="container">
+          <div class="section-head">
+            <span class="kicker">Simple &amp; Transparent Access</span>
+            <h2>Start as a Guest — unlock more with a free account</h2>
+            <p>No credit card and no forced sign-up. Create a free account anytime and migrate your guest resume &amp; matches seamlessly.</p>
+          </div>
+          <div class="tier-grid">
+            <div class="tier-card">
+              <span class="badge badge-prepared">Available to Everyone</span>
+              <h3>Guest Workspace</h3>
+              <p class="tier-sub">Instant access with zero registration or password.</p>
+              <ul class="tier-list">
+                <li>✓ Browse jobs, Walk-In Drives &amp; 78 Company Portals</li>
+                <li>✓ 1 active resume upload (PDF/DOCX)</li>
+                <li>✓ 3 ATS resume analyses per day</li>
+                <li>✓ Up to 10 job matches per search</li>
+                <li>✓ 2 sample cover letters per day</li>
+                <li>✓ Download &amp; clear temporary guest data</li>
+              </ul>
+              <button class="btn btn-secondary btn-lg" style="width:100%;justify-content:center;" data-start-app="overview">Continue as Guest</button>
+            </div>
+            <div class="tier-card tier-featured">
+              <span class="badge badge-connected">Free Account</span>
+              <h3>Registered Free User</h3>
+              <p class="tier-sub">Persistent cross-device workspace with advanced AI tools.</p>
+              <ul class="tier-list">
+                <li>✓ Everything in Guest + up to 10 stored resumes</li>
+                <li>✓ 30 ATS resume analyses &amp; 25 cover letters / day</li>
+                <li>✓ Up to 200 job matches per search</li>
+                <li>✓ Full Skill Gap Roadmap &amp; Interview Prep</li>
+                <li>✓ Approval Queue, Submission &amp; Application Tracker</li>
+                <li>✓ Reminders, personal email sending &amp; guest migration</li>
+              </ul>
+              <button class="btn btn-primary btn-lg" style="width:100%;justify-content:center;" data-open-auth="register">Create Free Account</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Final CTA -->
       <section class="band">
         <div class="container">
@@ -466,9 +508,13 @@
         </nav>
 
         <div class="sidebar-foot">
-          <strong id="sidebar-user-name">Anonymous Session</strong>
-          <div id="sidebar-user-email" style="margin-bottom:10px;font-size:11px;color:#94a3b8;">Private · No sign-up required</div>
+          <strong id="sidebar-user-name">Guest Workspace</strong>
+          <div id="sidebar-user-email" style="margin-bottom:8px;font-size:11px;color:#94a3b8;">No sign-up required</div>
+          <div id="sidebar-usage-pill" style="font-size:10px;color:#cbd5e1;background:rgba(255,255,255,0.08);padding:6px 8px;border-radius:6px;margin-bottom:8px;"></div>
           <div style="display:flex;flex-direction:column;gap:6px;">
+            <button id="sidebar-auth-btn" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;">
+              Sign Up / Login
+            </button>
             <button id="sidebar-export-btn" class="btn btn-ghost-dark btn-sm" style="width:100%;justify-content:flex-start;">
               ⬇ Download My Data
             </button>
@@ -509,6 +555,6 @@
       </div>
     </div>
 
-    <script src="./app.js?v=16"></script>
+    <script src="./app.js?v=17"></script>
   </body>
 </html>

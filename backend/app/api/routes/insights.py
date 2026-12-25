@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.candidate_profile import CandidateProfileAgent
-from app.api.deps import get_current_user
+from app.core.access import require_registered_user
 from app.core.database import get_db
 from app.models.user import User
 from app.services.resume_analyzer import ROLE_TAXONOMY, _extract_jd_keywords
@@ -66,7 +66,7 @@ def _skill_set(profile: dict[str, Any]) -> tuple[list[str], set[str]]:
 @router.post("/skill-roadmap")
 def build_skill_roadmap(
     payload: SkillRoadmapRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Compare verified profile skills against a target role or JD and produce an honest learning roadmap."""
@@ -134,7 +134,7 @@ def build_skill_roadmap(
 @router.post("/interview-prep")
 def generate_interview_questions(
     payload: InterviewPrepRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Generate technical, HR, JD-based, and resume-based practice questions grounded strictly in verified profile facts."""
@@ -219,7 +219,7 @@ def generate_interview_questions(
 @router.post("/interview-feedback")
 def evaluate_interview_answer(
     payload: InterviewFeedbackRequest,
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_registered_user),
 ) -> dict:
     """Give transparent, deterministic feedback on a user-written mock interview answer."""
     ans = payload.answer.strip()

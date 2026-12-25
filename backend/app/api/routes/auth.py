@@ -6,16 +6,18 @@ from datetime import datetime, timedelta, timezone
 import secrets
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.candidate_profile import CandidateProfileAgent
-from app.api.deps import get_current_token_payload, get_current_user
+from app.api.deps import _extract_token, get_current_token_payload, get_current_user
+from app.core.access import is_guest_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import (
     create_access_token,
+    decode_access_token,
     decrypt_field,
     encrypt_field,
     generate_reset_token,
@@ -23,7 +25,10 @@ from app.core.security import (
     hash_token,
     verify_password,
 )
-from app.models.activity import ActivityLog
+from app.models.activity import ActivityLog, Notification
+from app.models.application import Application
+from app.models.job import JobMatch
+from app.models.resume import CandidateProfile, JobPreference, Resume
 from app.models.user import PasswordResetToken, RevokedToken, User, UserSettings
 from app.schemas.auth import (
     AuthTokenResponse,
@@ -40,18 +45,86 @@ _profile_agent = CandidateProfileAgent()
 
 
 def _serialize_user(user: User) -> UserOut:
+    guest = is_guest_user(user)
     return UserOut(
         id=user.id,
         name=user.name,
         email=user.email,
         phone=decrypt_field(user.phone),
         is_active=user.is_active,
+        is_guest=guest,
+        tier="guest" if guest else "registered",
         created_at=user.created_at,
     )
 
 
+def _migrate_guest_session(db: Session, request: Request, target_user: User) -> dict:
+    """Transfer an anonymous guest session's data to a newly registered account (verified token only)."""
+    import jwt
+
+    raw_tok = _extract_token(request)
+    if not raw_tok:
+        return {"migrated": False, "reason": "no_guest_token"}
+    try:
+        tok_payload = decode_access_token(raw_tok)
+    except jwt.PyJWTError:
+        return {"migrated": False, "reason": "invalid_guest_token"}
+
+    guest = db.query(User).filter(User.id == tok_payload.get("sub")).first()
+    if guest is None or guest.id == target_user.id or not is_guest_user(guest):
+        # Strictly refuse migrating data from non-guest accounts
+        return {"migrated": False, "reason": "not_a_guest_session"}
+
+    resumes_moved = db.query(Resume).filter(Resume.user_id == guest.id).update({"user_id": target_user.id})
+    matches_moved = db.query(JobMatch).filter(JobMatch.user_id == guest.id).update({"user_id": target_user.id})
+    apps_moved = db.query(Application).filter(Application.user_id == guest.id).update({"user_id": target_user.id})
+    notifs_moved = db.query(Notification).filter(Notification.user_id == guest.id).update({"user_id": target_user.id})
+    db.query(ActivityLog).filter(ActivityLog.user_id == guest.id).update({"user_id": target_user.id})
+
+    # Copy guest candidate profile & preferences into new registered user
+    g_prof = db.query(CandidateProfile).filter(CandidateProfile.user_id == guest.id).first()
+    if g_prof is not None:
+        t_prof = db.query(CandidateProfile).filter(CandidateProfile.user_id == target_user.id).first()
+        if t_prof is None:
+            g_prof.user_id = target_user.id
+        else:
+            for col in (
+                "full_name", "email", "phone", "current_city", "summary", "experience_level",
+                "total_experience_years", "notice_period", "availability", "willing_to_relocate",
+                "skills", "education", "experience", "internships", "projects",
+                "certifications", "achievements", "preferences",
+            ):
+                val = getattr(g_prof, col)
+                if val:
+                    setattr(t_prof, col, val)
+            db.delete(g_prof)
+
+    g_pref = db.query(JobPreference).filter(JobPreference.user_id == guest.id).first()
+    if g_pref is not None:
+        t_pref = db.query(JobPreference).filter(JobPreference.user_id == target_user.id).first()
+        if t_pref is None:
+            g_pref.user_id = target_user.id
+        else:
+            for col in ("preferred_roles", "preferred_locations", "salary_min", "salary_max", "employment_type", "work_mode", "notice_period", "willing_to_relocate"):
+                val = getattr(g_pref, col)
+                if val is not None and val != []:
+                    setattr(t_pref, col, val)
+            db.delete(g_pref)
+
+    db.delete(guest)
+    db.add(
+        ActivityLog(
+            user_id=target_user.id,
+            action="guest_data_migrated",
+            details={"resumes": resumes_moved, "matches": matches_moved, "applications": apps_moved, "notifications": notifs_moved},
+        )
+    )
+    db.commit()
+    return {"migrated": True, "resumes": resumes_moved, "matches": matches_moved, "applications": apps_moved}
+
+
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, db: Session = Depends(get_db)) -> AuthTokenResponse:
+def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)) -> AuthTokenResponse:
     normalized_email = payload.email.lower().strip()
     existing = db.query(User).filter(User.email == normalized_email).first()
     if existing is not None:
@@ -84,6 +157,10 @@ def register(payload: UserRegister, db: Session = Depends(get_db)) -> AuthTokenR
     # Initialize empty candidate profile & default preferences
     _profile_agent.get_or_create_profile(db, user)
     _profile_agent.get_or_create_preferences(db, user.id)
+
+    # Transfer verified guest session work ONLY with explicit user consent
+    if payload.migrate_guest_data:
+        _migrate_guest_session(db, request, user)
 
     token, _jti, expires_at = create_access_token(subject=user.id)
     return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))

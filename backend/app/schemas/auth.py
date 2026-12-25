@@ -13,6 +13,10 @@ class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
     phone: Optional[str] = Field(default=None, max_length=30)
+    migrate_guest_data: bool = Field(
+        default=False,
+        description="When true and caller provides a valid anonymous guest session token, transfers guest work to the new account.",
+    )
 
 
 class UserLogin(BaseModel):
@@ -28,6 +32,8 @@ class UserOut(BaseModel):
     email: EmailStr
     phone: Optional[str] = None
     is_active: bool
+    is_guest: bool = False
+    tier: str = "registered"
     created_at: datetime
 
 

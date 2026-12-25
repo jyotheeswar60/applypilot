@@ -30,6 +30,7 @@
     lastBatchResult: null,
     notifications: [],
     previewMode: false,
+    usage: null,
   };
 
   /* ---------------- Browser Preview Store (ONLY when backend API is unreachable on GitHub Pages) ---------------- */
@@ -550,18 +551,204 @@
     } catch (_) {}
   }
 
+  async function refreshUsage() {
+    try {
+      const u = await api("/session/usage");
+      state.usage = u;
+      const isGuest = Boolean(u?.is_guest);
+      if (state.user) {
+        state.user.is_guest = isGuest;
+        state.user.tier = u?.tier || (isGuest ? "guest" : "registered");
+      }
+      const pill = $("#sidebar-usage-pill");
+      if (pill && u?.remaining && u?.limits) {
+        pill.textContent = isGuest
+          ? `Guest today: ${u.remaining.resume_analyses_today}/${u.limits.resume_analyses_per_day} ATS · ${u.remaining.cover_letters_today}/${u.limits.cover_letters_per_day} CL`
+          : `Free Account: ${u.remaining.resume_analyses_today}/${u.limits.resume_analyses_per_day} ATS · ${u.remaining.cover_letters_today}/${u.limits.cover_letters_per_day} CL`;
+      }
+      const authBtn = $("#sidebar-auth-btn");
+      if (authBtn) {
+        authBtn.textContent = isGuest ? "Sign Up / Login" : "Sign out";
+        authBtn.className = isGuest ? "btn btn-primary btn-sm" : "btn btn-ghost-dark btn-sm";
+      }
+      $("#sidebar-user-name").textContent = isGuest ? "Guest Workspace" : (state.user?.name || "Registered User");
+      $("#sidebar-user-email").textContent = isGuest
+        ? `Temporary · ${state.user?.retention_days || 30}d retention`
+        : (state.user?.email || "Free Account");
+      // Visual indicators on registered-only nav items
+      ["skillgaps", "interview", "approvals", "tracker"].forEach((routeKey) => {
+        const navBtn = document.querySelector(`.nav-item[data-route="${routeKey}"]`);
+        if (!navBtn) return;
+        const old = navBtn.querySelector(".nav-lock");
+        if (isGuest && !old) {
+          const sp = document.createElement("span");
+          sp.className = "nav-lock";
+          sp.textContent = "Free";
+          navBtn.appendChild(sp);
+        } else if (!isGuest && old) {
+          old.remove();
+        }
+      });
+    } catch (_) {}
+  }
+
+  function openUpgradeModal(featureLabel = "") {
+    const existing = document.getElementById("jd-modal-backdrop");
+    if (existing) existing.remove();
+    const backdrop = document.createElement("div");
+    backdrop.id = "jd-modal-backdrop";
+    backdrop.className = "jd-modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="jd-modal" style="max-width:480px;" role="dialog" aria-modal="true">
+        <div class="jd-modal-head">
+          <div>
+            <span class="badge badge-connected" style="margin-bottom:6px;">Free Account Feature</span>
+            <h2 style="font-size:19px;margin:0;">Unlock your full job search experience!</h2>
+          </div>
+          <button type="button" id="upg-close" class="btn btn-secondary btn-sm">✕</button>
+        </div>
+        <div class="jd-modal-body" style="font-size:13px;line-height:1.6;color:#334155;">
+          ${featureLabel ? `<p style="font-weight:600;color:#312e81;margin:0;">${esc(featureLabel)}</p>` : ""}
+          <p style="margin:0;">Create a free ApplyPilot account to access advanced AI tools, save your jobs, customize resumes and track applications.</p>
+          <ul class="jd-req-list" style="margin-top:4px;">
+            <li>Up to 10 stored resumes &amp; 30 ATS analyses/day</li>
+            <li>Skill Gap Roadmap &amp; AI Interview Preparation</li>
+            <li>Approval Queue, Tracker &amp; cross-device sync</li>
+            <li>One-click transfer of your current guest progress</li>
+          </ul>
+        </div>
+        <div class="jd-modal-foot">
+          <button type="button" id="upg-later" class="btn btn-secondary btn-sm">Maybe Later</button>
+          <button type="button" id="upg-create" class="btn btn-primary btn-sm">Create Free Account</button>
+        </div>
+      </div>
+    `;
+    const close = () => backdrop.remove();
+    backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
+    backdrop.querySelector("#upg-close").onclick = close;
+    backdrop.querySelector("#upg-later").onclick = close;
+    backdrop.querySelector("#upg-create").onclick = () => {
+      close();
+      openAuthModal("register");
+    };
+    document.body.appendChild(backdrop);
+  }
+
+  function openAuthModal(mode = "login") {
+    const existing = document.getElementById("jd-modal-backdrop");
+    if (existing) existing.remove();
+    const isGuestNow = Boolean(!state.user || state.user.is_guest);
+    let currentMode = mode;
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "jd-modal-backdrop";
+    backdrop.className = "jd-modal-backdrop";
+    document.body.appendChild(backdrop);
+
+    const draw = () => {
+      const isReg = currentMode === "register";
+      const isForgot = currentMode === "forgot";
+      backdrop.innerHTML = `
+        <div class="jd-modal" style="max-width:440px;" role="dialog" aria-modal="true">
+          <div class="jd-modal-head">
+            <div>
+              <h2 style="font-size:19px;margin:0;">${isForgot ? "Reset Password" : isReg ? "Create Free Account" : "Sign In to ApplyPilot"}</h2>
+              <p style="font-size:12px;color:#64748b;margin-top:2px;">${isForgot ? "Request a password reset token." : isReg ? "Always free — unlock all AI tools & persistent storage." : "Access your saved resumes, matches & tracker."}</p>
+            </div>
+            <button type="button" id="am-close" class="btn btn-secondary btn-sm">✕</button>
+          </div>
+          <form id="am-form" class="jd-modal-body stack" style="gap:12px;">
+            <div id="am-msg"></div>
+            ${isReg ? `<div><label class="field-label">Full Name *</label><input id="am-name" class="input" required minlength="2" placeholder="Your name" /></div>` : ""}
+            <div><label class="field-label">Email Address *</label><input id="am-email" type="email" class="input" required placeholder="you@example.com" /></div>
+            ${!isForgot ? `<div><label class="field-label">Password *</label><input id="am-pass" type="password" class="input" required ${isReg ? 'minlength="8"' : ""} placeholder="${isReg ? "Minimum 8 characters" : "Your password"}" /></div>` : ""}
+            ${isReg && isGuestNow ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#334155;cursor:pointer;"><input id="am-migrate" type="checkbox" checked style="margin-top:2px;" />Transfer my current guest resume, matches &amp; progress to this account</label>` : ""}
+            <button type="submit" id="am-submit" class="btn btn-primary" style="width:100%;justify-content:center;">${isForgot ? "Send Reset Link" : isReg ? "Create Free Account" : "Sign In"}</button>
+            <div style="text-align:center;font-size:12px;color:#64748b;">
+              ${
+                isForgot
+                  ? `<a href="#" id="am-to-login">Back to Sign In</a>`
+                  : isReg
+                    ? `Already have an account? <a href="#" id="am-to-login">Sign in</a>`
+                    : `New here? <a href="#" id="am-to-reg">Create free account</a> · <a href="#" id="am-to-forgot">Forgot password?</a>`
+              }
+            </div>
+          </form>
+        </div>
+      `;
+      const close = () => backdrop.remove();
+      backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
+      backdrop.querySelector("#am-close").onclick = close;
+      backdrop.querySelector("#am-to-login")?.addEventListener("click", (e) => { e.preventDefault(); currentMode = "login"; draw(); });
+      backdrop.querySelector("#am-to-reg")?.addEventListener("click", (e) => { e.preventDefault(); currentMode = "register"; draw(); });
+      backdrop.querySelector("#am-to-forgot")?.addEventListener("click", (e) => { e.preventDefault(); currentMode = "forgot"; draw(); });
+
+      backdrop.querySelector("#am-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = backdrop.querySelector("#am-submit");
+        const msg = backdrop.querySelector("#am-msg");
+        btn.disabled = true;
+        msg.innerHTML = "";
+        try {
+          if (isForgot) {
+            const res = await api("/auth/password-reset/request", {
+              method: "POST",
+              body: JSON.stringify({ email: backdrop.querySelector("#am-email").value.trim() }),
+            });
+            msg.innerHTML = alertHtml("success", res.message + (res.reset_token ? ` (Dev token: ${res.reset_token})` : ""));
+            btn.disabled = false;
+            return;
+          }
+          const endpoint = isReg ? "/auth/register" : "/auth/login";
+          const payload = isReg
+            ? {
+                name: backdrop.querySelector("#am-name").value.trim(),
+                email: backdrop.querySelector("#am-email").value.trim(),
+                password: backdrop.querySelector("#am-pass").value,
+                migrate_guest_data: Boolean(backdrop.querySelector("#am-migrate")?.checked),
+              }
+            : {
+                email: backdrop.querySelector("#am-email").value.trim(),
+                password: backdrop.querySelector("#am-pass").value,
+              };
+          const headers = { "Content-Type": "application/json" };
+          if (isReg && state.token) headers["X-Session-Token"] = state.token;
+          const res = await fetch(`${API_BASE}${endpoint}`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Authentication failed.");
+          setToken(data.access_token);
+          state.user = data.user;
+          close();
+          await enterApp(state.route || "overview");
+        } catch (err) {
+          msg.innerHTML = alertHtml("error", err.message);
+          btn.disabled = false;
+        }
+      };
+    };
+    draw();
+  }
+
   /* ---------------- Navigation ---------------- */
   async function enterApp(route = "overview") {
     if (!state.user) {
       await ensureAnonymousSession();
     }
     showView("app");
-    $("#sidebar-user-name").textContent = "Anonymous Session";
-    $("#sidebar-user-email").textContent = `Private · Auto-retains up to ${state.user?.retention_days || 30}d`;
+    await refreshUsage();
     navigate(route);
   }
 
   async function navigate(route) {
+    const registeredOnlyRoutes = new Set(["skillgaps", "interview", "approvals", "tracker"]);
+    if (registeredOnlyRoutes.has(route) && state.user?.is_guest) {
+      openUpgradeModal(`Create a free account to unlock ${route === "skillgaps" ? "Skill Gap Roadmap" : route === "interview" ? "AI Interview Preparation" : route === "approvals" ? "Approval Queue" : "Application Tracker"}.`);
+      return;
+    }
     state.route = route;
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.route === route);
@@ -583,8 +770,15 @@
       else if (route === "approvals") await renderApprovals(root);
       else if (route === "tracker") await renderTracker(root);
       else if (route === "settings") await renderSettings(root);
+      refreshUsage();
     } catch (err) {
-      root.innerHTML = alertHtml("error", err.message);
+      const msg = String(err?.message || "");
+      if (/free applypilot account required|daily limit reached/i.test(msg)) {
+        openUpgradeModal(msg);
+        root.innerHTML = alertHtml("info", msg);
+      } else {
+        root.innerHTML = alertHtml("error", msg);
+      }
     }
   }
 
@@ -648,6 +842,35 @@
               </div>`
             : ""
         }
+
+        <!-- Quick Cover Letter Generator (Available to Guests & Free Accounts) -->
+        <form id="sample-cl-form" class="card stack">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <h3>Quick Cover Letter Generator</h3>
+              <p style="font-size:12px;color:#64748b;">Grounded in your saved resume/profile skills. Guests get 2 free samples/day; free accounts get 25/day.</p>
+            </div>
+            <span class="badge ${state.user?.is_guest ? "badge-prepared" : "badge-connected"}">${state.user?.is_guest ? "Guest Friendly" : "Free Account"}</span>
+          </div>
+          <div class="grid-3">
+            <div><label class="field-label" for="scl-title">Job Title *</label><input id="scl-title" class="input" required placeholder="e.g. Python Developer" /></div>
+            <div><label class="field-label" for="scl-comp">Company *</label><input id="scl-comp" class="input" required placeholder="e.g. Razorpay" /></div>
+            <div>
+              <label class="field-label" for="scl-tone">Writing Style</label>
+              <select id="scl-tone" class="input">
+                <option value="professional">Professional</option>
+                <option value="concise">Concise</option>
+                <option value="enthusiastic">Enthusiastic</option>
+                <option value="entry_level">Entry-Level</option>
+                <option value="experienced">Experienced</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" id="scl-btn" class="btn btn-secondary btn-sm">Generate Cover Letter</button>
+          </div>
+          <div id="scl-out"></div>
+        </form>
 
         <!-- One-Click Auto-Pilot Card -->
         <form id="autopilot-form" class="card stack" style="border-color:#c7d2fe;background:linear-gradient(135deg,#ffffff 0%,#eef2ff 100%);">
@@ -805,8 +1028,39 @@
       });
     });
 
+    $("#sample-cl-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("#scl-btn");
+      const out = $("#scl-out");
+      btn.disabled = true;
+      btn.textContent = "Generating...";
+      try {
+        const res = await api("/session/sample-cover-letter", {
+          method: "POST",
+          body: JSON.stringify({
+            job_title: $("#scl-title").value.trim(),
+            company: $("#scl-comp").value.trim(),
+            tone: $("#scl-tone").value,
+          }),
+        });
+        out.innerHTML = `<textarea rows="7" class="input" readonly style="margin-top:6px;">${esc(res.cover_letter)}</textarea>`;
+        refreshUsage();
+      } catch (err) {
+        const msg = String(err?.message || "");
+        if (/daily limit reached/i.test(msg)) openUpgradeModal(msg);
+        out.innerHTML = alertHtml("error", msg);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate Cover Letter";
+      }
+    });
+
     $("#autopilot-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (state.user?.is_guest) {
+        openUpgradeModal("Auto-Pilot application preparation & submission require a free ApplyPilot account.");
+        return;
+      }
       const btn = $("#ap-run-btn");
       const out = $("#ap-output");
       btn.disabled = true;
@@ -3526,6 +3780,20 @@
     document.querySelectorAll("[data-backend-path]").forEach((link) => {
       link.setAttribute("href", `${API_HOST}${link.dataset.backendPath}`);
     });
+    document.querySelectorAll("[data-open-auth]").forEach((btn) => {
+      btn.onclick = () => openAuthModal(btn.dataset.openAuth || "login");
+    });
+    $("#sidebar-auth-btn")?.addEventListener("click", async () => {
+      if (!state.user || state.user.is_guest) {
+        openAuthModal("register");
+      } else {
+        try { await api("/auth/logout", { method: "POST" }); } catch (_) {}
+        setToken(null);
+        state.user = null;
+        await ensureAnonymousSession();
+        enterApp("overview");
+      }
+    });
     document.querySelectorAll("[data-start-app]").forEach((btn) => {
       btn.onclick = async () => {
         btn.disabled = true;
@@ -3570,11 +3838,15 @@
   async function init() {
     bindShellEvents();
     if (state.token === "preview-token") setToken(null);
-    // Keep existing anonymous workspace active on refresh, otherwise show landing page with 1-click Start
     if (state.token) {
-      await ensureAnonymousSession();
-      enterApp("overview");
-      return;
+      try {
+        const me = await api("/auth/me");
+        state.user = me;
+        enterApp("overview");
+        return;
+      } catch (_) {
+        setToken(null);
+      }
     }
     showView("landing");
   }

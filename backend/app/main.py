@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import (
     applications,
+    auth,
     health,
     insights,
     jobs,
@@ -88,11 +89,12 @@ async def global_exception_handler(_request: Request, exc: Exception) -> JSONRes
     )
 
 
-# Register versioned REST API routers (no mandatory authentication; isolated anonymous sessions)
+# Register versioned REST API routers (Guest anonymous sessions + optional Registered Auth)
 prefix = settings.api_v1_prefix
 app.include_router(health.router)
 app.include_router(health.router, prefix=prefix)
 app.include_router(session.router, prefix=prefix)
+app.include_router(auth.router, prefix=prefix)
 app.include_router(resume.router, prefix=prefix)
 app.include_router(preferences.router, prefix=prefix)
 app.include_router(jobs.router, prefix=prefix)

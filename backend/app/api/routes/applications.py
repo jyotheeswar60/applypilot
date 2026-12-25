@@ -19,6 +19,7 @@ from app.agents.job_discovery import JobDiscoveryAgent
 from app.agents.job_matching import JobMatchingAgent
 from app.agents.resume_optimization import ResumeOptimizationAgent
 from app.api.deps import get_current_user
+from app.core.access import require_registered_user
 from app.connectors.registry import get_all_connectors, get_user_connector_search_extras
 from app.core.database import get_db
 from app.core.security import compute_application_content_hash
@@ -282,7 +283,7 @@ def _create_prepared_application(
 @router.post("/prepare", response_model=ApplicationOut, status_code=status.HTTP_201_CREATED)
 def prepare_application(
     payload: ApplicationPrepareRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> ApplicationOut:
     job = db.query(Job).filter(Job.id == payload.job_id).first()
@@ -297,7 +298,7 @@ def prepare_application(
 @router.post("/prepare-batch", response_model=BatchPrepareResponse, status_code=status.HTTP_201_CREATED)
 def prepare_applications_batch(
     payload: BatchPrepareRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> BatchPrepareResponse:
     """Prepare tailored applications for all active matched jobs in a location.
@@ -341,7 +342,7 @@ def prepare_applications_batch(
 @router.post("/approve-batch", response_model=BatchApproveResponse)
 def approve_and_apply_batch(
     payload: BatchApproveRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> BatchApproveResponse:
     """Explicitly approve and attempt submission for selected (or all pending) applications.
@@ -530,7 +531,7 @@ def get_application_summary(
 @router.post("/autopilot", response_model=AutopilotResponse)
 def run_autopilot(
     payload: AutopilotRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> AutopilotResponse:
     """One-click Auto-Pilot: discover -> match -> prepare tailored docs -> optionally submit via authorized APIs.
@@ -927,7 +928,7 @@ def regenerate_cover_letter(
 def approve_application(
     application_id: str,
     payload: ApplicationApproveRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> SubmissionResult:
     app_obj = _get_owned_application(db, application_id, current_user.id)
@@ -986,7 +987,7 @@ def approve_application(
 @router.post("/{application_id}/submit", response_model=SubmissionResult)
 def submit_approved_application(
     application_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> SubmissionResult:
     app_obj = _get_owned_application(db, application_id, current_user.id)
@@ -1000,7 +1001,7 @@ def submit_approved_application(
 def send_personal_application_email(
     application_id: str,
     payload: SendApplicationEmailRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_registered_user),
     db: Session = Depends(get_db),
 ) -> SendApplicationEmailResponse:
     """Send an explicitly approved personal application/follow-up email to a recruiter.

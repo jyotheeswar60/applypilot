@@ -13,16 +13,14 @@ from app.models.user import User
 def test_landing_page_has_no_auth_wall_or_login_ui(client: TestClient) -> None:
     html = client.get("/").text
     assert 'id="view-auth"' not in html
-    assert "data-auth-mode" not in html
-    assert "Start for Free" in html
+    assert "Try for Free" in html
     assert "Your next job starts with a" in html
     assert "Example Preview" in html
     assert "http://localhost:8000/docs" not in html
-    # Public API docs must not expose removed /auth/login or /auth/register routes
+    # Public API docs expose both guest session API and optional auth API
     schema = client.get("/openapi.json").json()
-    assert "/api/v1/auth/login" not in schema["paths"]
-    assert "/api/v1/auth/register" not in schema["paths"]
     assert "/api/v1/session/init" in schema["paths"]
+    assert "/api/v1/auth/register" in schema["paths"]
 
 
 def test_anonymous_session_init_refresh_and_isolation() -> None:
@@ -85,8 +83,10 @@ def test_anonymous_session_cleanup_requires_cron_secret(client: TestClient, db_s
 
 
 def test_skill_roadmap_and_interview_prep_endpoints(client: TestClient) -> None:
-    tok = client.post("/api/v1/session/init").json()["session_token"]
-    hdr = {"X-Session-Token": tok}
+    from tests.conftest import register_and_auth
+
+    _, hdr_val = register_and_auth(client, name="Priya Nair", email="priya.insights@example.com")
+    hdr = {"Authorization": hdr_val}
 
     client.put(
         "/api/v1/resume/profile",
