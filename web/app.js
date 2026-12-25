@@ -659,9 +659,19 @@
           </div>
           <form id="am-form" class="jd-modal-body stack" style="gap:12px;">
             <div id="am-msg"></div>
-            ${isReg ? `<div><label class="field-label">Full Name *</label><input id="am-name" class="input" required minlength="2" placeholder="Your name" /></div>` : ""}
-            <div><label class="field-label">Email Address *</label><input id="am-email" type="email" class="input" required placeholder="you@example.com" /></div>
-            ${!isForgot ? `<div><label class="field-label">Password *</label><input id="am-pass" type="password" class="input" required ${isReg ? 'minlength="8"' : ""} placeholder="${isReg ? "Minimum 8 characters" : "Your password"}" /></div>` : ""}
+            ${isReg ? `<div><label class="field-label" for="am-name">Full Name *</label><input id="am-name" class="input" required minlength="2" placeholder="Your full name" autocomplete="name" /></div>` : ""}
+            <div><label class="field-label" for="am-email">Email Address *</label><input id="am-email" type="email" class="input" required placeholder="you@example.com" autocomplete="email" /></div>
+            ${!isForgot ? `<div>
+              <label class="field-label" for="am-pass">Password *</label>
+              <div style="display:flex;gap:6px;">
+                <input id="am-pass" type="password" class="input" style="flex:1;" required ${isReg ? 'minlength="8"' : ""} placeholder="${isReg ? "Minimum 8 characters" : "Your password"}" autocomplete="${isReg ? "new-password" : "current-password"}" />
+                <button type="button" id="am-toggle-pass" class="btn btn-secondary btn-sm" aria-label="Show password">👁</button>
+              </div>
+            </div>` : ""}
+            ${isReg ? `<div>
+              <label class="field-label" for="am-confirm">Confirm Password *</label>
+              <input id="am-confirm" type="password" class="input" required minlength="8" placeholder="Re-enter your password" autocomplete="new-password" />
+            </div>` : ""}
             ${isReg && isGuestNow ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#334155;cursor:pointer;"><input id="am-migrate" type="checkbox" checked style="margin-top:2px;" />Transfer my current guest resume, matches &amp; progress to this account</label>` : ""}
             <button type="submit" id="am-submit" class="btn btn-primary" style="width:100%;justify-content:center;">${isForgot ? "Send Reset Link" : isReg ? "Create Free Account" : "Sign In"}</button>
             <div style="text-align:center;font-size:12px;color:#64748b;">
@@ -683,43 +693,79 @@
       backdrop.querySelector("#am-to-reg")?.addEventListener("click", (e) => { e.preventDefault(); currentMode = "register"; draw(); });
       backdrop.querySelector("#am-to-forgot")?.addEventListener("click", (e) => { e.preventDefault(); currentMode = "forgot"; draw(); });
 
+      backdrop.querySelector("#am-toggle-pass")?.addEventListener("click", () => {
+        const p = backdrop.querySelector("#am-pass");
+        const c = backdrop.querySelector("#am-confirm");
+        const show = p.type === "password";
+        p.type = show ? "text" : "password";
+        if (c) c.type = show ? "text" : "password";
+      });
+
       backdrop.querySelector("#am-form").onsubmit = async (e) => {
         e.preventDefault();
         const btn = backdrop.querySelector("#am-submit");
         const msg = backdrop.querySelector("#am-msg");
         btn.disabled = true;
         msg.innerHTML = "";
+        const formatAuthErr = (detail, status) => {
+          if (Array.isArray(detail) && detail.length) {
+            return detail
+              .map((d) => {
+                const field = Array.isArray(d.loc) ? d.loc.filter((x) => x !== "body").join(" ") : "";
+                const text = String(d.msg || "Invalid value").replace(/^Value error,\s*/i, "");
+                return field ? `${field.charAt(0).toUpperCase() + field.slice(1)}: ${text}` : text;
+              })
+              .join(" • ");
+          }
+          if (typeof detail === "string" && detail.trim()) return detail;
+          if (status === 409) return "An account with this email already exists. Try signing in instead.";
+          if (status === 401) return "Invalid email or password.";
+          if (status === 429) return "Too many attempts right now. Please wait a minute and try again.";
+          return `Could not complete request (error ${status}). Please check your details and try again.`;
+        };
         try {
+          const emailVal = backdrop.querySelector("#am-email").value.trim().toLowerCase();
           if (isForgot) {
             const res = await api("/auth/password-reset/request", {
               method: "POST",
-              body: JSON.stringify({ email: backdrop.querySelector("#am-email").value.trim() }),
+              body: JSON.stringify({ email: emailVal }),
             });
             msg.innerHTML = alertHtml("success", res.message + (res.reset_token ? ` (Dev token: ${res.reset_token})` : ""));
             btn.disabled = false;
             return;
           }
+          const passVal = backdrop.querySelector("#am-pass").value;
+          if (isReg) {
+            const nameVal = backdrop.querySelector("#am-name").value.trim();
+            const confirmVal = backdrop.querySelector("#am-confirm")?.value || "";
+            if (nameVal.length < 2) throw new Error("Please enter your full name (at least 2 characters).");
+            if (passVal.length < 8) throw new Error("Password must be at least 8 characters long.");
+            if (confirmVal !== passVal) throw new Error("Password and Confirm Password do not match.");
+          }
           const endpoint = isReg ? "/auth/register" : "/auth/login";
           const payload = isReg
             ? {
                 name: backdrop.querySelector("#am-name").value.trim(),
-                email: backdrop.querySelector("#am-email").value.trim(),
-                password: backdrop.querySelector("#am-pass").value,
+                email: emailVal,
+                password: passVal,
                 migrate_guest_data: Boolean(backdrop.querySelector("#am-migrate")?.checked),
               }
-            : {
-                email: backdrop.querySelector("#am-email").value.trim(),
-                password: backdrop.querySelector("#am-pass").value,
-              };
+            : { email: emailVal, password: passVal };
           const headers = { "Content-Type": "application/json" };
           if (isReg && state.token) headers["X-Session-Token"] = state.token;
-          const res = await fetch(`${API_BASE}${endpoint}`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(payload),
-          });
+          let res;
+          try {
+            res = await fetch(`${API_BASE}${endpoint}`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(payload),
+            });
+          } catch (_) {
+            throw new Error(`Cannot reach ApplyPilot server at ${API_HOST}. Check your internet connection and try again.`);
+          }
           const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Authentication failed.");
+          if (!res.ok) throw new Error(formatAuthErr(data?.detail, res.status));
+          state.previewMode = false;
           setToken(data.access_token);
           state.user = data.user;
           close();

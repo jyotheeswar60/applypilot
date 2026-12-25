@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 import secrets
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.candidate_profile import CandidateProfileAgent
-from app.api.deps import _extract_token, get_current_token_payload, get_current_user
+from app.api.deps import SESSION_COOKIE_NAME, _extract_token, get_current_token_payload, get_current_user
 from app.core.access import is_guest_user
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -58,6 +58,19 @@ def _serialize_user(user: User) -> UserOut:
     )
 
 
+def _set_auth_cookie(response: Response, token: str) -> None:
+    cfg = get_settings()
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=(cfg.app_env == "production"),
+        max_age=cfg.access_token_expire_minutes * 60,
+        path="/",
+    )
+
+
 def _migrate_guest_session(db: Session, request: Request, target_user: User) -> dict:
     """Transfer an anonymous guest session's data to a newly registered account (verified token only)."""
     import jwt
@@ -75,62 +88,85 @@ def _migrate_guest_session(db: Session, request: Request, target_user: User) -> 
         # Strictly refuse migrating data from non-guest accounts
         return {"migrated": False, "reason": "not_a_guest_session"}
 
-    resumes_moved = db.query(Resume).filter(Resume.user_id == guest.id).update({"user_id": target_user.id})
-    matches_moved = db.query(JobMatch).filter(JobMatch.user_id == guest.id).update({"user_id": target_user.id})
-    apps_moved = db.query(Application).filter(Application.user_id == guest.id).update({"user_id": target_user.id})
-    notifs_moved = db.query(Notification).filter(Notification.user_id == guest.id).update({"user_id": target_user.id})
-    db.query(ActivityLog).filter(ActivityLog.user_id == guest.id).update({"user_id": target_user.id})
-
-    # Copy guest candidate profile & preferences into new registered user
-    g_prof = db.query(CandidateProfile).filter(CandidateProfile.user_id == guest.id).first()
-    if g_prof is not None:
-        t_prof = db.query(CandidateProfile).filter(CandidateProfile.user_id == target_user.id).first()
-        if t_prof is None:
-            g_prof.user_id = target_user.id
-        else:
-            for col in (
-                "full_name", "email", "phone", "current_city", "summary", "experience_level",
-                "total_experience_years", "notice_period", "availability", "willing_to_relocate",
-                "skills", "education", "experience", "internships", "projects",
-                "certifications", "achievements", "preferences",
-            ):
-                val = getattr(g_prof, col)
-                if val:
-                    setattr(t_prof, col, val)
-            db.delete(g_prof)
-
-    g_pref = db.query(JobPreference).filter(JobPreference.user_id == guest.id).first()
-    if g_pref is not None:
-        t_pref = db.query(JobPreference).filter(JobPreference.user_id == target_user.id).first()
-        if t_pref is None:
-            g_pref.user_id = target_user.id
-        else:
-            for col in ("preferred_roles", "preferred_locations", "salary_min", "salary_max", "employment_type", "work_mode", "notice_period", "willing_to_relocate"):
-                val = getattr(g_pref, col)
-                if val is not None and val != []:
-                    setattr(t_pref, col, val)
-            db.delete(g_pref)
-
-    db.delete(guest)
-    db.add(
-        ActivityLog(
-            user_id=target_user.id,
-            action="guest_data_migrated",
-            details={"resumes": resumes_moved, "matches": matches_moved, "applications": apps_moved, "notifications": notifs_moved},
+    try:
+        resumes_moved = db.query(Resume).filter(Resume.user_id == guest.id).update(
+            {"user_id": target_user.id}, synchronize_session=False
         )
-    )
-    db.commit()
-    return {"migrated": True, "resumes": resumes_moved, "matches": matches_moved, "applications": apps_moved}
+        matches_moved = db.query(JobMatch).filter(JobMatch.user_id == guest.id).update(
+            {"user_id": target_user.id}, synchronize_session=False
+        )
+        apps_moved = db.query(Application).filter(Application.user_id == guest.id).update(
+            {"user_id": target_user.id}, synchronize_session=False
+        )
+        notifs_moved = db.query(Notification).filter(Notification.user_id == guest.id).update(
+            {"user_id": target_user.id}, synchronize_session=False
+        )
+        db.query(ActivityLog).filter(ActivityLog.user_id == guest.id).update(
+            {"user_id": target_user.id}, synchronize_session=False
+        )
+
+        # Copy guest candidate profile & preferences into new registered user
+        g_prof = db.query(CandidateProfile).filter(CandidateProfile.user_id == guest.id).first()
+        if g_prof is not None:
+            t_prof = db.query(CandidateProfile).filter(CandidateProfile.user_id == target_user.id).first()
+            if t_prof is None:
+                g_prof.user_id = target_user.id
+            else:
+                for col in (
+                    "full_name", "email", "phone", "current_city", "summary", "experience_level",
+                    "total_experience_years", "notice_period", "availability", "willing_to_relocate",
+                    "skills", "education", "experience", "internships", "projects",
+                    "certifications", "achievements", "preferences",
+                ):
+                    val = getattr(g_prof, col)
+                    if val:
+                        setattr(t_prof, col, val)
+                db.delete(g_prof)
+
+        g_pref = db.query(JobPreference).filter(JobPreference.user_id == guest.id).first()
+        if g_pref is not None:
+            t_pref = db.query(JobPreference).filter(JobPreference.user_id == target_user.id).first()
+            if t_pref is None:
+                g_pref.user_id = target_user.id
+            else:
+                for col in ("preferred_roles", "preferred_locations", "salary_min", "salary_max", "employment_type", "work_mode", "notice_period", "willing_to_relocate"):
+                    val = getattr(g_pref, col)
+                    if val is not None and val != []:
+                        setattr(t_pref, col, val)
+                db.delete(g_pref)
+
+        db.flush()
+        db.delete(guest)
+        db.add(
+            ActivityLog(
+                user_id=target_user.id,
+                action="guest_data_migrated",
+                details={"resumes": resumes_moved, "matches": matches_moved, "applications": apps_moved, "notifications": notifs_moved},
+            )
+        )
+        db.commit()
+        db.refresh(target_user)
+        return {"migrated": True, "resumes": resumes_moved, "matches": matches_moved, "applications": apps_moved}
+    except Exception:
+        # Never block account creation if guest migration hits an edge-case conflict
+        db.rollback()
+        db.refresh(target_user)
+        return {"migrated": False, "reason": "migration_skipped"}
 
 
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)) -> AuthTokenResponse:
+def register(
+    payload: UserRegister,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthTokenResponse:
     normalized_email = payload.email.lower().strip()
     existing = db.query(User).filter(User.email == normalized_email).first()
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists.",
+            detail="An account with this email already exists. Try signing in instead.",
         )
 
     user = User(
@@ -163,11 +199,12 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         _migrate_guest_session(db, request, user)
 
     token, _jti, expires_at = create_access_token(subject=user.id)
+    _set_auth_cookie(response, token)
     return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
 
 
 @router.post("/login", response_model=AuthTokenResponse)
-def login(payload: UserLogin, db: Session = Depends(get_db)) -> AuthTokenResponse:
+def login(payload: UserLogin, response: Response, db: Session = Depends(get_db)) -> AuthTokenResponse:
     normalized_email = payload.email.lower().strip()
     user = db.query(User).filter(User.email == normalized_email).first()
     if user is None or not verify_password(payload.password, user.password_hash):
@@ -184,6 +221,7 @@ def login(payload: UserLogin, db: Session = Depends(get_db)) -> AuthTokenRespons
     token, _jti, expires_at = create_access_token(subject=user.id)
     db.add(ActivityLog(user_id=user.id, action="user_logged_in", details={}))
     db.commit()
+    _set_auth_cookie(response, token)
     return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
 
 
@@ -246,7 +284,11 @@ def get_oauth_config() -> dict:
 
 
 @router.post("/google", response_model=AuthTokenResponse)
-def google_sign_in(payload: GoogleAuthRequest, db: Session = Depends(get_db)) -> AuthTokenResponse:
+def google_sign_in(
+    payload: GoogleAuthRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthTokenResponse:
     client_id = get_settings().google_client_id.strip()
     if not client_id:
         raise HTTPException(
@@ -281,11 +323,13 @@ def google_sign_in(payload: GoogleAuthRequest, db: Session = Depends(get_db)) ->
         db.commit()
 
     token, _jti, expires_at = create_access_token(subject=user.id)
+    _set_auth_cookie(response, token)
     return AuthTokenResponse(access_token=token, expires_at=expires_at, user=_serialize_user(user))
 
 
 @router.post("/logout", response_model=MessageResponse)
 def logout(
+    response: Response,
     token_payload: dict = Depends(get_current_token_payload),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -297,11 +341,13 @@ def logout(
         db.add(RevokedToken(jti=jti, expires_at=exp_dt))
     db.add(ActivityLog(user_id=current_user.id, action="user_logged_out", details={}))
     db.commit()
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     return MessageResponse(message="Logged out successfully.")
 
 
 @router.post("/logout-all", response_model=MessageResponse)
 def logout_all_devices(
+    response: Response,
     token_payload: dict = Depends(get_current_token_payload),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -323,6 +369,7 @@ def logout_all_devices(
         )
     )
     db.commit()
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     return MessageResponse(message="Logged out from all devices. Please sign in again.")
 
 

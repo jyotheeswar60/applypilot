@@ -46,7 +46,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if settings.app_env == "test":
             return await call_next(request)
 
-        client_ip = request.client.host if request.client else "unknown"
+        fwd = request.headers.get("x-forwarded-for") or ""
+        client_ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
         is_auth = "/auth/" in path
         limit = settings.auth_rate_limit_per_minute if is_auth else settings.rate_limit_requests_per_minute
         bucket_key = f"{'auth' if is_auth else 'api'}:{client_ip}"
