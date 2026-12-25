@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from html import escape as html_escape
 import secrets
+from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -39,6 +41,7 @@ from app.schemas.auth import (
     UserOut,
     UserRegister,
 )
+from app.services.email_service import resolve_smtp_config, send_email_detailed
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 _profile_agent = CandidateProfileAgent()
@@ -378,13 +381,87 @@ def get_me(current_user: User = Depends(get_current_user)) -> UserOut:
     return _serialize_user(current_user)
 
 
+def _build_password_reset_url(raw_token: str) -> str:
+    """Build the frontend reset password URL. Never emits localhost URLs in production."""
+    settings = get_settings()
+    base = (settings.frontend_url or "").strip().rstrip("/")
+    if settings.app_env == "production" and (not base or "localhost" in base or "127.0.0.1" in base or base.startswith("http://")):
+        base = "https://applypilot.online"
+    if not base:
+        base = "http://localhost:8000"
+    page_path = "/web/index.html" if not base.endswith(".html") and "localhost" not in base else ""
+    return f"{base}{page_path}?reset_token={quote(raw_token, safe='')}"
+
+
+def _build_password_reset_email(reset_url: str, expires_minutes: int) -> tuple[str, str]:
+    """Return (plain_text_body, html_body) for the password reset email."""
+    safe_url = html_escape(reset_url, quote=True)
+    text_body = (
+        "Reset Your ApplyPilot Password\n\n"
+        "We received a request to reset the password for your ApplyPilot account.\n\n"
+        f"Reset link (valid for {expires_minutes} minutes, single use):\n{reset_url}\n\n"
+        "If you did not request a password reset, you can safely ignore this email. "
+        "Your current password will remain unchanged.\n\n"
+        "— ApplyPilot Team"
+    )
+    html_body = f"""<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="background:#312e81;padding:22px 28px;color:#ffffff;">
+          <strong style="font-size:20px;letter-spacing:-0.01em;">ApplyPilot</strong>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:2px;">Career Automation Platform</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:28px;">
+          <h1 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Reset Your ApplyPilot Password</h1>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+            We received a request to reset your ApplyPilot account password. Click the button below to choose a new password.
+          </p>
+          <p style="margin:24px 0;">
+            <a href="{safe_url}" style="display:inline-block;background:#4338ca;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;">
+              Reset Password
+            </a>
+          </p>
+          <p style="margin:0 0 12px;font-size:12px;line-height:1.6;color:#64748b;">
+            Or copy and paste this link into your browser:<br />
+            <a href="{safe_url}" style="color:#4338ca;word-break:break-all;">{safe_url}</a>
+          </p>
+          <div style="margin-top:18px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:12px;color:#475569;">
+            <strong>Security Notice:</strong> This link expires in <strong>{expires_minutes} minutes</strong> and can only be used once.
+          </div>
+          <p style="margin:18px 0 0;font-size:12px;color:#64748b;">
+            If you did not request a password reset, you can safely ignore this email. Your password will not be changed.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;">
+          © ApplyPilot · Automated security notification
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"""
+    return text_body, html_body
+
+
 @router.post("/password-reset/request", response_model=MessageResponse)
 def request_password_reset(payload: PasswordResetRequest, db: Session = Depends(get_db)) -> MessageResponse:
+    """Issue a single-use hashed reset token and send an HTML email (generic response prevents enumeration)."""
     settings = get_settings()
+    generic_msg = "If that email is registered, a password reset link has been sent. Please check your inbox and spam folder."
     user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
-    if user is None:
-        # Generic response prevents user enumeration
-        return MessageResponse(message="If that email exists, a password reset link has been issued.")
+    if user is None or not user.is_active or is_guest_user(user):
+        return MessageResponse(message=generic_msg)
+
+    # Invalidate older unused reset tokens for this user so only the newest link works
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used.is_(False),
+    ).update({"used": True}, synchronize_session=False)
 
     raw_token, token_digest = generate_reset_token()
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.reset_token_expire_minutes)
@@ -395,17 +472,59 @@ def request_password_reset(payload: PasswordResetRequest, db: Session = Depends(
             expires_at=expires_at,
         )
     )
+    db.add(ActivityLog(user_id=user.id, action="password_reset_requested", details={}))
     db.commit()
 
+    # Send password reset email via global SMTP config (never logs token or URL)
+    smtp_cfg = resolve_smtp_config()
+    if smtp_cfg is not None:
+        reset_url = _build_password_reset_url(raw_token)
+        text_body, html_body = _build_password_reset_email(reset_url, settings.reset_token_expire_minutes)
+        send_email_detailed(
+            to_email=user.email,
+            subject="Reset Your ApplyPilot Password",
+            body=text_body,
+            html_body=html_body,
+            smtp_config=smtp_cfg,
+        )
+
     return MessageResponse(
-        message="If that email exists, a password reset link has been issued.",
+        message=generic_msg,
         reset_token=raw_token if settings.app_env in {"development", "test"} and not settings.smtp_host else None,
     )
 
 
+@router.get("/password-reset/validate")
+def validate_password_reset_token(
+    token: str = Query(..., min_length=16, max_length=256),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Validate whether a reset token exists, is unused, and has not expired (exposes zero PII)."""
+    digest = hash_token(token.strip())
+    reset = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == digest, PasswordResetToken.used.is_(False))
+        .first()
+    )
+    if reset is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or already used reset link.")
+
+    exp = reset.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link has expired. Please request a new one.")
+
+    return {"valid": True}
+
+
 @router.post("/password-reset/confirm", response_model=MessageResponse)
-def confirm_password_reset(payload: PasswordResetConfirm, db: Session = Depends(get_db)) -> MessageResponse:
-    digest = hash_token(payload.token)
+def confirm_password_reset(
+    payload: PasswordResetConfirm,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    digest = hash_token(payload.token.strip())
     reset = (
         db.query(PasswordResetToken)
         .filter(PasswordResetToken.token_hash == digest, PasswordResetToken.used.is_(False))
@@ -418,14 +537,29 @@ def confirm_password_reset(payload: PasswordResetConfirm, db: Session = Depends(
     if exp.tzinfo is None:
         exp = exp.replace(tzinfo=timezone.utc)
     if exp < datetime.now(timezone.utc):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired. Please request a new one.")
 
     user = db.query(User).filter(User.id == reset.user_id).first()
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    if user is None or not user.is_active or is_guest_user(user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
 
     user.password_hash = hash_password(payload.new_password)
-    reset.used = True
+    # Invalidate ALL unused reset tokens for this user (single-use + no stale links)
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used.is_(False),
+    ).update({"used": True}, synchronize_session=False)
+    # Revoke ALL existing logged-in sessions for this user
+    revoke_ts = datetime.now(timezone.utc) + timedelta(seconds=1)
+    db.add(
+        ActivityLog(
+            user_id=user.id,
+            action="logout_all",
+            details={"reason": "password_reset"},
+            created_at=revoke_ts,
+        )
+    )
     db.add(ActivityLog(user_id=user.id, action="password_reset_completed", details={}))
     db.commit()
-    return MessageResponse(message="Password updated successfully. You may now log in.")
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    return MessageResponse(message="Password updated successfully. Please sign in with your new password.")

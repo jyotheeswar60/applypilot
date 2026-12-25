@@ -648,36 +648,38 @@
     const draw = () => {
       const isReg = currentMode === "register";
       const isForgot = currentMode === "forgot";
+      const isReset = currentMode === "reset";
       backdrop.innerHTML = `
         <div class="jd-modal" style="max-width:440px;" role="dialog" aria-modal="true">
           <div class="jd-modal-head">
             <div>
-              <h2 style="font-size:19px;margin:0;">${isForgot ? "Reset Password" : isReg ? "Create Free Account" : "Sign In to ApplyPilot"}</h2>
-              <p style="font-size:12px;color:#64748b;margin-top:2px;">${isForgot ? "Request a password reset token." : isReg ? "Always free — unlock all AI tools & persistent storage." : "Access your saved resumes, matches & tracker."}</p>
+              <h2 style="font-size:19px;margin:0;">${isReset ? "Set New Password" : isForgot ? "Reset Password" : isReg ? "Create Free Account" : "Sign In to ApplyPilot"}</h2>
+              <p style="font-size:12px;color:#64748b;margin-top:2px;">${isReset ? "Choose a strong new password for your account." : isForgot ? "Enter your registered email to receive a reset link." : isReg ? "Always free — unlock all AI tools & persistent storage." : "Access your saved resumes, matches & tracker."}</p>
             </div>
             <button type="button" id="am-close" class="btn btn-secondary btn-sm">✕</button>
           </div>
           <form id="am-form" class="jd-modal-body stack" style="gap:12px;">
             <div id="am-msg"></div>
             ${isReg ? `<div><label class="field-label" for="am-name">Full Name *</label><input id="am-name" class="input" required minlength="2" placeholder="Your full name" autocomplete="name" /></div>` : ""}
-            <div><label class="field-label" for="am-email">Email Address *</label><input id="am-email" type="email" class="input" required placeholder="you@example.com" autocomplete="email" /></div>
+            ${!isReset ? `<div><label class="field-label" for="am-email">Email Address *</label><input id="am-email" type="email" class="input" required placeholder="you@example.com" autocomplete="email" /></div>` : ""}
             ${!isForgot ? `<div>
-              <label class="field-label" for="am-pass">Password *</label>
+              <label class="field-label" for="am-pass">${isReset ? "New Password *" : "Password *"}</label>
               <div style="display:flex;gap:6px;">
-                <input id="am-pass" type="password" class="input" style="flex:1;" required ${isReg ? 'minlength="8"' : ""} placeholder="${isReg ? "Minimum 8 characters" : "Your password"}" autocomplete="${isReg ? "new-password" : "current-password"}" />
+                <input id="am-pass" type="password" class="input" style="flex:1;" required ${isReg || isReset ? 'minlength="8"' : ""} placeholder="${isReg || isReset ? "Minimum 8 characters" : "Your password"}" autocomplete="${isReg || isReset ? "new-password" : "current-password"}" />
                 <button type="button" id="am-toggle-pass" class="btn btn-secondary btn-sm" aria-label="Show password">👁</button>
               </div>
+              ${isReg || isReset ? `<div style="margin-top:6px;"><div class="prog-track" style="height:6px;margin:0;"><div id="am-strength-bar" style="height:100%;width:0%;border-radius:999px;background:#ef4444;transition:width .2s;"></div></div><small id="am-strength-txt" style="color:#64748b;font-size:11px;"></small></div>` : ""}
             </div>` : ""}
-            ${isReg ? `<div>
-              <label class="field-label" for="am-confirm">Confirm Password *</label>
+            ${isReg || isReset ? `<div>
+              <label class="field-label" for="am-confirm">${isReset ? "Confirm New Password *" : "Confirm Password *"}</label>
               <input id="am-confirm" type="password" class="input" required minlength="8" placeholder="Re-enter your password" autocomplete="new-password" />
             </div>` : ""}
             ${isReg && isGuestNow ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#334155;cursor:pointer;"><input id="am-migrate" type="checkbox" checked style="margin-top:2px;" />Transfer my current guest resume, matches &amp; progress to this account</label>` : ""}
-            <button type="submit" id="am-submit" class="btn btn-primary" style="width:100%;justify-content:center;">${isForgot ? "Send Reset Link" : isReg ? "Create Free Account" : "Sign In"}</button>
+            <button type="submit" id="am-submit" class="btn btn-primary" style="width:100%;justify-content:center;">${isReset ? "Update Password" : isForgot ? "Send Reset Link" : isReg ? "Create Free Account" : "Sign In"}</button>
             <div style="text-align:center;font-size:12px;color:#64748b;">
               ${
-                isForgot
-                  ? `<a href="#" id="am-to-login">Back to Sign In</a>`
+                isForgot || isReset
+                  ? `<a href="#" id="am-to-login">Back to Sign In</a> · <a href="#" id="am-to-forgot">Request New Link</a>`
                   : isReg
                     ? `Already have an account? <a href="#" id="am-to-login">Sign in</a>`
                     : `New here? <a href="#" id="am-to-reg">Create free account</a> · <a href="#" id="am-to-forgot">Forgot password?</a>`
@@ -700,6 +702,51 @@
         p.type = show ? "text" : "password";
         if (c) c.type = show ? "text" : "password";
       });
+
+      const passInput = backdrop.querySelector("#am-pass");
+      const sBar = backdrop.querySelector("#am-strength-bar");
+      const sTxt = backdrop.querySelector("#am-strength-txt");
+      if (passInput && sBar && sTxt) {
+        passInput.addEventListener("input", () => {
+          const v = passInput.value;
+          let pts = 0;
+          if (v.length >= 8) pts++;
+          if (/[A-Z]/.test(v) && /[a-z]/.test(v)) pts++;
+          if (/\d/.test(v)) pts++;
+          if (/[^A-Za-z0-9]/.test(v)) pts++;
+          const labels = ["", "Weak", "Fair", "Strong", "Very Strong"];
+          const colors = ["#ef4444", "#ef4444", "#f59e0b", "#10b981", "#047857"];
+          sBar.style.width = `${v ? Math.max(20, pts * 25) : 0}%`;
+          sBar.style.background = colors[pts] || "#ef4444";
+          sTxt.textContent = v ? `Strength: ${labels[pts] || "Weak"}` : "";
+        });
+      }
+
+      // Pre-validate token when opening Reset Password from email link
+      if (isReset) {
+        const msg = backdrop.querySelector("#am-msg");
+        const submitBtn = backdrop.querySelector("#am-submit");
+        if (!state.resetToken) {
+          msg.innerHTML = alertHtml("error", "Missing reset token. Please use the link from your email or request a new one.");
+          submitBtn.disabled = true;
+        } else {
+          submitBtn.disabled = true;
+          fetch(`${API_BASE}/auth/password-reset/validate?token=${encodeURIComponent(state.resetToken)}`)
+            .then(async (r) => {
+              const d = await r.json().catch(() => ({}));
+              if (!r.ok) {
+                msg.innerHTML = alertHtml("error", d?.detail || "This reset link is invalid or expired.");
+                submitBtn.disabled = true;
+              } else {
+                submitBtn.disabled = false;
+              }
+            })
+            .catch(() => {
+              msg.innerHTML = alertHtml("error", `Cannot reach ApplyPilot server at ${API_HOST}. Please try again shortly.`);
+              submitBtn.disabled = true;
+            });
+        }
+      }
 
       backdrop.querySelector("#am-form").onsubmit = async (e) => {
         e.preventDefault();
@@ -724,16 +771,57 @@
           return `Could not complete request (error ${status}). Please check your details and try again.`;
         };
         try {
+          if (isReset) {
+            const newPass = backdrop.querySelector("#am-pass").value;
+            const confPass = backdrop.querySelector("#am-confirm").value;
+            if (newPass.length < 8) throw new Error("New password must be at least 8 characters long.");
+            if (newPass !== confPass) throw new Error("New Password and Confirm Password do not match.");
+            let res;
+            try {
+              res = await fetch(`${API_BASE}/auth/password-reset/confirm`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token: state.resetToken, new_password: newPass }),
+              });
+            } catch (_) {
+              throw new Error(`Cannot reach ApplyPilot server at ${API_HOST}. Please try again shortly.`);
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(formatAuthErr(data?.detail, res.status));
+            state.resetToken = "";
+            setToken(null);
+            state.user = null;
+            msg.innerHTML = alertHtml("success", data.message || "Password updated! Redirecting to Sign In...");
+            setTimeout(() => { currentMode = "login"; draw(); }, 1400);
+            return;
+          }
+
           const emailVal = backdrop.querySelector("#am-email").value.trim().toLowerCase();
           if (isForgot) {
-            const res = await api("/auth/password-reset/request", {
-              method: "POST",
-              body: JSON.stringify({ email: emailVal }),
-            });
-            msg.innerHTML = alertHtml("success", res.message + (res.reset_token ? ` (Dev token: ${res.reset_token})` : ""));
+            let res;
+            try {
+              res = await fetch(`${API_BASE}/auth/password-reset/request`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: emailVal }),
+              });
+            } catch (_) {
+              throw new Error(`Cannot reach ApplyPilot server at ${API_HOST}. Please try again shortly.`);
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(formatAuthErr(data?.detail, res.status));
+            if (data.reset_token) {
+              // Local dev mode without SMTP — advance straight to Reset Password form
+              state.resetToken = data.reset_token;
+              currentMode = "reset";
+              draw();
+              return;
+            }
+            msg.innerHTML = alertHtml("success", data.message || "If that email is registered, a reset link has been sent.");
             btn.disabled = false;
             return;
           }
+
           const passVal = backdrop.querySelector("#am-pass").value;
           if (isReg) {
             const nameVal = backdrop.querySelector("#am-name").value.trim();
@@ -3884,6 +3972,18 @@
   async function init() {
     bindShellEvents();
     if (state.token === "preview-token") setToken(null);
+    // Detect password reset link (?reset_token=...), scrub it from URL bar, and open Reset modal
+    const urlParams = new URLSearchParams(window.location.search);
+    const resetTok = urlParams.get("reset_token");
+    if (resetTok) {
+      state.resetToken = resetTok.trim();
+      urlParams.delete("reset_token");
+      const cleanQs = urlParams.toString();
+      window.history.replaceState({}, document.title, window.location.pathname + (cleanQs ? `?${cleanQs}` : "") + window.location.hash);
+      showView("landing");
+      openAuthModal("reset");
+      return;
+    }
     if (state.token) {
       try {
         const me = await api("/auth/me");

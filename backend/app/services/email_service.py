@@ -84,15 +84,16 @@ def send_email_detailed(
     to_email: str,
     subject: str,
     body: str,
+    html_body: Optional[str] = None,
     smtp_config: Optional[SMTPConfig] = None,
     attachments: Optional[list[tuple[str, bytes, str]]] = None,
     reply_to: Optional[str] = None,
     prefix_app_name: bool = False,
 ) -> tuple[bool, Optional[str]]:
-    """Send a personal or notification email via SMTP with optional file attachments.
+    """Send a personal or notification email via SMTP with optional HTML body and attachments.
 
     `attachments`: list of (filename, content_bytes, mime_type).
-    Returns (success, error_message).
+    Returns (success, error_message). Never logs passwords or token contents.
     """
     cfg = smtp_config or resolve_smtp_config()
     if cfg is None:
@@ -108,6 +109,8 @@ def send_email_detailed(
     if reply_to and "@" in reply_to:
         msg["Reply-To"] = reply_to.strip()
     msg.set_content(body)
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
 
     for filename, content, mime_type in attachments or []:
         maintype, subtype = (mime_type.split("/", 1) if "/" in mime_type else ("application", "octet-stream"))
