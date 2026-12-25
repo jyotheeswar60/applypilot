@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     # Create Web OAuth Client at https://console.cloud.google.com/apis/credentials
     google_client_id: str = ""
 
+    # Anonymous session retention window (days)
+    anonymous_session_retention_days: int = 30
+
     # Optional secret for GitHub Actions / external daily cron trigger
     cron_secret: str = ""
 

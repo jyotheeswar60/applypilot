@@ -365,7 +365,10 @@
     if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+    if (state.token) {
+      headers.set("X-Session-Token", state.token);
+      headers.set("Authorization", `Bearer ${state.token}`);
+    }
     let res;
     try {
       res = await fetch(`${API_BASE}${path}`, { ...options, headers });
@@ -399,7 +402,7 @@
       }
       const map = {
         400: "Please double-check the information you entered and try again.",
-        401: "Your email or password is incorrect, or your session expired. Please sign in again.",
+        401: "Your anonymous session expired or was cleared. Starting a fresh workspace automatically.",
         403: "You don't have permission to perform this action.",
         404: "We couldn't find that item or API endpoint. Please refresh the page and try again.",
         405: `This page couldn't reach the live ApplyPilot backend server. Make sure your API is running and connected at ${API_HOST}.`,
@@ -427,7 +430,7 @@
 
   async function downloadFile(path, filename) {
     const res = await fetch(`${API_BASE}${path}`, {
-      headers: state.token ? { Authorization: `Bearer ${state.token}` } : {},
+      headers: state.token ? { "X-Session-Token": state.token, Authorization: `Bearer ${state.token}` } : {},
     });
     if (!res.ok) throw new Error("Download failed.");
     const blob = await res.blob();
@@ -459,229 +462,70 @@
 
   function showView(name) {
     $("#view-landing").classList.toggle("hidden", name !== "landing");
-    $("#view-auth").classList.toggle("hidden", name !== "auth");
     $("#view-app").classList.toggle("hidden", name !== "app");
   }
 
-  /* ---------------- Auth UI ---------------- */
-  function openAuth(mode = "login") {
-    state.authMode = mode;
-    showView("auth");
-    const feedback = $("#auth-feedback");
-    feedback.innerHTML = "";
-    const form = $("#auth-form");
-    const switcher = $("#auth-switch");
-
-    if (mode === "login") {
-      $("#auth-title").textContent = "Welcome back";
-      $("#auth-subtitle").textContent = "Sign in to ApplyPilot";
-      form.innerHTML = `
-        <div><label class="field-label">Email</label><input id="a-email" type="email" required class="input" placeholder="you@example.com" /></div>
-        <div><label class="field-label">Password</label><input id="a-pass" type="password" required class="input" placeholder="••••••••" /></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Sign in</button>
-      `;
-      switcher.innerHTML = `
-        <a href="#" id="go-forgot">Forgot password?</a> ·
-        Don't have an account? <a href="#" id="go-reg"><strong>Create one</strong></a> ·
-        <a href="#" id="go-home">Home</a>
-      `;
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          const res = await api("/auth/login", {
-            method: "POST",
-            body: JSON.stringify({ email: $("#a-email").value.trim(), password: $("#a-pass").value }),
-          });
-          setToken(res.access_token);
-          state.user = res.user;
-          enterApp("overview");
-        } catch (err) {
-          feedback.innerHTML = alertHtml("error", err.message);
-        }
+  async function ensureAnonymousSession() {
+    if (state.token === "preview-token") setToken(null);
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (state.token) headers["X-Session-Token"] = state.token;
+      const res = await fetch(`${API_BASE}/session/init`, { method: "POST", headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.session_token) setToken(data.session_token);
+      state.user = {
+        id: data.session_id,
+        name: data.display_name || "Anonymous Session",
+        email: "Private · No sign-up required",
+        retention_days: data.retention_days || 30,
+        retention_notice: data.retention_notice || "",
       };
-    } else if (mode === "register") {
-      $("#auth-title").textContent = "Sign Up";
-      $("#auth-subtitle").textContent = "";
-      const eyeSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
-      form.innerHTML = `
-        <div class="auth-row-2">
-          <div class="u-field"><label>First Name</label><input id="a-fname" required class="u-input" /></div>
-          <div class="u-field"><label>Last Name</label><input id="a-lname" class="u-input" /></div>
-        </div>
-        <div class="u-field"><label>Email address</label><input id="a-email" type="email" required class="u-input" /></div>
-        <div class="u-field">
-          <label>Password</label>
-          <input id="a-pass" type="password" required minlength="8" class="u-input" />
-          <button type="button" class="pw-toggle" data-pw-target="a-pass" aria-label="Toggle password">${eyeSvg}</button>
-        </div>
-        <div class="u-field">
-          <label>Confirm Password</label>
-          <input id="a-cpass" type="password" required minlength="8" class="u-input" />
-          <button type="button" class="pw-toggle" data-pw-target="a-cpass" aria-label="Toggle confirm password">${eyeSvg}</button>
-        </div>
-        <button type="submit" class="btn btn-sky btn-pill" style="margin:10px 0 0;">Create Account</button>
-        <div class="or-divider">OR</div>
-        <div class="social-row">
-          <button type="button" class="social-btn" data-oauth="Google" aria-label="Sign up with Google">
-            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.1-1.6H12z"/></svg>
-          </button>
-          <button type="button" class="social-btn" data-oauth="GitHub" aria-label="Sign up with GitHub">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="#0f172a"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49v-1.7c-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.9 1.56 2.35 1.11 2.92.85.09-.66.35-1.11.64-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.7 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.4.2 2.44.1 2.7.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9v2.82c0 .27.18.6.69.49A10.27 10.27 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
-          </button>
-          <button type="button" class="social-btn" data-oauth="LinkedIn" aria-label="Sign up with LinkedIn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="#0A66C2"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.34 18.34H5.67V9.67h2.67v8.67zM7 8.5a1.55 1.55 0 1 1 0-3.1 1.55 1.55 0 0 1 0 3.1zm11.34 9.84h-2.67v-4.22c0-1-.02-2.3-1.4-2.3-1.4 0-1.62 1.1-1.62 2.23v4.29H9.98V9.67h2.56v1.18h.04a2.8 2.8 0 0 1 2.52-1.39c2.7 0 3.2 1.78 3.2 4.09v4.79z"/></svg>
-          </button>
-          <button type="button" class="social-btn" data-oauth="GitLab" aria-label="Sign up with GitLab">
-            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#E24329" d="m12 21.35 3.69-11.36H8.31L12 21.35z"/><path fill="#FC6D26" d="m12 21.35-3.69-11.36H3.14L12 21.35z"/><path fill="#FCA326" d="M3.14 9.99 2.02 13.45a.76.76 0 0 0 .28.85L12 21.35 3.14 9.99z"/><path fill="#E24329" d="M3.14 9.99h5.17L6.09 3.16a.38.38 0 0 0-.72 0L3.14 9.99z"/><path fill="#FC6D26" d="m12 21.35 3.69-11.36h5.17L12 21.35z"/><path fill="#FCA326" d="m20.86 9.99 1.12 3.46a.76.76 0 0 1-.28.85L12 21.35l8.86-11.36z"/><path fill="#E24329" d="M20.86 9.99h-5.17l2.22-6.83a.38.38 0 0 1 .72 0l2.23 6.83z"/></svg>
-          </button>
-        </div>
-      `;
-      switcher.innerHTML = `Already have an account? <a href="#" id="go-login" style="color:#2b9ad6;font-weight:600;">Log in here</a>`;
-
-      form.querySelectorAll("[data-pw-target]").forEach((btn) => {
-        btn.onclick = () => {
-          const inp = document.getElementById(btn.dataset.pwTarget);
-          if (inp) inp.type = inp.type === "password" ? "text" : "password";
-        };
-      });
-      form.querySelectorAll("[data-oauth]").forEach((btn) => {
-        btn.onclick = async () => {
-          const provider = btn.dataset.oauth;
-          if (provider !== "Google") {
-            feedback.innerHTML = alertHtml(
-              "info",
-              `${provider} single sign-on is not configured yet. Please sign up with your email above.`
-            );
-            return;
-          }
-          try {
-            const cfg = await api("/auth/oauth/config");
-            if (!cfg?.google_enabled || !cfg.google_client_id) {
-              feedback.innerHTML = alertHtml(
-                "info",
-                "Google Sign-In is ready! Add your GOOGLE_CLIENT_ID in Render Environment settings to turn it on, or sign up with email above."
-              );
-              return;
-            }
-            await new Promise((resolve, reject) => {
-              if (window.google?.accounts?.id) return resolve();
-              const s = document.createElement("script");
-              s.src = "https://accounts.google.com/gsi/client";
-              s.async = true;
-              s.defer = true;
-              s.onload = resolve;
-              s.onerror = () => reject(new Error("Could not load Google Sign-In. Check your connection."));
-              document.head.appendChild(s);
-            });
-            window.google.accounts.id.initialize({
-              client_id: cfg.google_client_id,
-              callback: async (response) => {
-                if (!response?.credential) return;
-                try {
-                  const res = await api("/auth/google", {
-                    method: "POST",
-                    body: JSON.stringify({ credential: response.credential }),
-                  });
-                  setToken(res.access_token);
-                  state.user = res.user;
-                  enterApp("profile");
-                } catch (err) {
-                  feedback.innerHTML = alertHtml("error", err.message);
-                }
-              },
-            });
-            // Render an official Google button prompt if One Tap is suppressed
-            let holder = document.getElementById("google-gis-holder");
-            if (!holder) {
-              holder = document.createElement("div");
-              holder.id = "google-gis-holder";
-              holder.style.cssText = "display:flex;justify-content:center;margin-top:10px;";
-              form.appendChild(holder);
-            }
-            holder.innerHTML = "";
-            window.google.accounts.id.renderButton(holder, {
-              theme: "outline",
-              size: "large",
-              shape: "pill",
-              text: "signup_with",
-              width: 300,
-            });
-            window.google.accounts.id.prompt();
-          } catch (err) {
-            feedback.innerHTML = alertHtml("error", err.message);
-          }
-        };
-      });
-
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const pw = $("#a-pass").value;
-        const cpw = $("#a-cpass").value;
-        if (pw !== cpw) {
-          feedback.innerHTML = alertHtml("error", "Passwords do not match. Please re-enter them.");
-          return;
-        }
-        const fullName = `${$("#a-fname").value.trim()} ${$("#a-lname").value.trim()}`.trim();
-        try {
-          const res = await api("/auth/register", {
-            method: "POST",
-            body: JSON.stringify({
-              name: fullName,
-              email: $("#a-email").value.trim(),
-              password: pw,
-            }),
-          });
-          setToken(res.access_token);
-          state.user = res.user;
-          enterApp("profile");
-        } catch (err) {
-          feedback.innerHTML = alertHtml("error", err.message);
-        }
+      state.previewMode = false;
+      return state.user;
+    } catch (_) {
+      if (!isLocalHost) {
+        state.previewMode = true;
+        showPreviewBanner();
+      }
+      state.user = {
+        id: "local-session",
+        name: "Anonymous Session",
+        email: "Browser-local mode",
+        retention_days: 30,
+        retention_notice: "No sign-up required. Start using ApplyPilot immediately.",
       };
-    } else if (mode === "forgot") {
-      $("#auth-title").textContent = "Reset Password";
-      $("#auth-subtitle").textContent = "Request a reset token and choose a new password";
-      form.innerHTML = `
-        <div><label class="field-label">Email</label><input id="a-email" type="email" required class="input" placeholder="you@example.com" /></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Request Reset Token</button>
-        <div id="reset-confirm-fields" class="stack ${state.resetToken ? "" : "hidden"}">
-          <div><label class="field-label">Reset Token</label><input id="a-rtok" class="input" value="${esc(state.resetToken)}" /></div>
-          <div><label class="field-label">New Password</label><input id="a-newpass" type="password" minlength="8" class="input" /></div>
-          <button type="button" id="confirm-reset-btn" class="btn btn-success" style="width:100%;">Update Password</button>
-        </div>
-      `;
-      switcher.innerHTML = `<a href="#" id="go-login"><strong>Back to Sign in</strong></a>`;
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          const res = await api("/auth/password-reset/request", {
-            method: "POST",
-            body: JSON.stringify({ email: $("#a-email").value.trim() }),
-          });
-          feedback.innerHTML = alertHtml("success", res.message);
-          $("#reset-confirm-fields").classList.remove("hidden");
-          if (res.reset_token) $("#a-rtok").value = res.reset_token;
-        } catch (err) {
-          feedback.innerHTML = alertHtml("error", err.message);
-        }
-      };
-      $("#confirm-reset-btn")?.addEventListener("click", async () => {
-        try {
-          const res = await api("/auth/password-reset/confirm", {
-            method: "POST",
-            body: JSON.stringify({ token: $("#a-rtok").value.trim(), new_password: $("#a-newpass").value }),
-          });
-          feedback.innerHTML = alertHtml("success", res.message);
-        } catch (err) {
-          feedback.innerHTML = alertHtml("error", err.message);
-        }
-      });
+      return state.user;
     }
+  }
 
-    $("#go-reg")?.addEventListener("click", (e) => { e.preventDefault(); openAuth("register"); });
-    $("#go-login")?.addEventListener("click", (e) => { e.preventDefault(); openAuth("login"); });
-    $("#go-forgot")?.addEventListener("click", (e) => { e.preventDefault(); openAuth("forgot"); });
-    $("#go-home")?.addEventListener("click", (e) => { e.preventDefault(); showView("landing"); });
+  async function exportMyData() {
+    const dump = await api("/settings/export");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `applypilot-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function clearAllMyData() {
+    if (!confirm("Permanently clear ALL your resumes, matches, applications, and session data?")) return;
+    try {
+      if (!state.previewMode && state.token) {
+        await api("/session/clear", { method: "DELETE" });
+      }
+    } catch (_) {}
+    setToken(null);
+    localStorage.removeItem(DEMO_KEY);
+    localStorage.removeItem("applypilot_custom_companies");
+    state.user = null;
+    state.selectedAppId = null;
+    state.selectedBatchIds.clear();
+    await ensureAnonymousSession();
+    enterApp("overview");
   }
 
   /* ---------------- Notifications ---------------- */
@@ -708,9 +552,12 @@
 
   /* ---------------- Navigation ---------------- */
   async function enterApp(route = "overview") {
+    if (!state.user) {
+      await ensureAnonymousSession();
+    }
     showView("app");
-    $("#sidebar-user-name").textContent = state.user?.name || "User";
-    $("#sidebar-user-email").textContent = state.user?.email || "";
+    $("#sidebar-user-name").textContent = "Anonymous Session";
+    $("#sidebar-user-email").textContent = `Private · Auto-retains up to ${state.user?.retention_days || 30}d`;
     navigate(route);
   }
 
@@ -731,6 +578,8 @@
       else if (route === "jobs") await renderJobs(root);
       else if (route === "walkins") await renderWalkIns(root);
       else if (route === "companies") await renderCompanyPlatforms(root);
+      else if (route === "skillgaps") await renderSkillGaps(root);
+      else if (route === "interview") await renderInterviewPrep(root);
       else if (route === "approvals") await renderApprovals(root);
       else if (route === "tracker") await renderTracker(root);
       else if (route === "settings") await renderSettings(root);
@@ -2194,7 +2043,7 @@
             <datalist id="india-cities">
               <option value="Bengaluru"></option><option value="Hyderabad"></option><option value="Pune"></option>
               <option value="Mumbai"></option><option value="Chennai"></option><option value="Delhi"></option>
-              <option value="Gurugram"></option><option value="Noida"></option><option value="Kolkata"></option><option value="India"></option>
+              <option value="Gurugram"></option><option value="Noida"></option><option value="Kolkata"></option><option value="Tirupati"></option><option value="India"></option>
             </datalist>
           </div>
           <div>
@@ -2660,6 +2509,199 @@
     renderGrid();
   }
 
+  /* ---------------- Page 3d: Skill Gap Roadmap ---------------- */
+  async function renderSkillGaps(root) {
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Skill Gap Analyzer &amp; Learning Roadmap</h1>
+          <p>Compare your verified profile skills against any target role or job description. Get prioritized learning steps and mini-project ideas.</p>
+        </div>
+      </div>
+      <div class="section-gap">
+        <form id="sg-form" class="card stack">
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="sg-role">Target Job Role</label>
+              <input id="sg-role" class="input" list="walkin-roles" placeholder="e.g. Python Backend Developer, Data Analyst" value="Python Backend Developer" />
+            </div>
+            <div>
+              <label class="field-label" for="sg-jd">Paste Job Description (optional)</label>
+              <input id="sg-jd" class="input" placeholder="Paste key JD requirements to prioritize exact skills..." />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" id="sg-run-btn" class="btn btn-primary">Analyze Skill Gaps →</button>
+          </div>
+        </form>
+        <div id="sg-results"></div>
+      </div>
+    `;
+
+    const runRoadmap = async () => {
+      const btn = $("#sg-run-btn");
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+      try {
+        const res = await api("/insights/skill-roadmap", {
+          method: "POST",
+          body: JSON.stringify({
+            target_role: $("#sg-role").value.trim(),
+            job_description: $("#sg-jd").value.trim(),
+          }),
+        });
+        $("#sg-results").innerHTML = `
+          <div class="section-gap">
+            <div class="grid-2">
+              <div class="card">
+                <h3>Skills You Already Have (${(res.possessed_skills || []).length})</h3>
+                <div style="margin-top:8px;">
+                  ${(res.possessed_skills || []).length ? res.possessed_skills.map((s) => `<span class="chip chip-ok">✓ ${esc(s)}</span>`).join("") : `<small style="color:#64748b;">Upload a resume or add skills in Candidate Profile to match automatically.</small>`}
+                </div>
+              </div>
+              <div class="card">
+                <h3>Missing / Priority Skills (${(res.missing_skills || []).length})</h3>
+                <div style="margin-top:8px;">
+                  ${(res.missing_skills || []).length ? res.missing_skills.map((s) => `<span class="chip chip-miss">${esc(s)}</span>`).join("") : `<small style="color:#059669;font-weight:600;">No major gaps detected for this role!</small>`}
+                </div>
+              </div>
+            </div>
+            ${(res.roadmap || []).length ? `
+              <div class="card stack">
+                <h3>Prioritized Learning Roadmap — ${esc(res.target_role)}</h3>
+                <div class="stack" style="gap:8px;">
+                  ${res.roadmap.map((step) => `
+                    <div style="padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <strong>${esc(step.step)}. ${esc(step.skill)}</strong>
+                        <span class="badge ${step.priority === "High" ? "badge-rejected" : "badge-waiting_for_approval"}">${esc(step.priority)} Priority</span>
+                      </div>
+                      <p style="font-size:12px;color:#334155;margin-top:4px;"><strong>Practice Task:</strong> ${esc(step.practice_task)}</p>
+                      <small style="color:#64748b;">Resource: ${esc(step.resource)}</small>
+                    </div>
+                  `).join("")}
+                </div>
+                ${(res.suggested_certifications || []).length ? `<p style="font-size:12px;color:#475569;"><strong>Optional Certifications:</strong> ${esc(res.suggested_certifications.join(", "))}</p>` : ""}
+                <small style="color:#64748b;">${esc(res.note)}</small>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      } catch (err) {
+        $("#sg-results").innerHTML = alertHtml("error", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analyze Skill Gaps →";
+      }
+    };
+    $("#sg-form").onsubmit = (e) => { e.preventDefault(); runRoadmap(); };
+    runRoadmap();
+  }
+
+  /* ---------------- Page 3e: AI Interview Prep ---------------- */
+  async function renderInterviewPrep(root) {
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Interview Preparation</h1>
+          <p>Generate grounded technical, resume-based, and HR questions for any job — then practice answers and get instant STAR-structure feedback.</p>
+        </div>
+      </div>
+      <div class="section-gap">
+        <form id="ip-form" class="card stack">
+          <div class="grid-3">
+            <div><label class="field-label" for="ip-title">Job Title</label><input id="ip-title" class="input" placeholder="e.g. Software Engineer" value="Python Backend Developer" /></div>
+            <div><label class="field-label" for="ip-comp">Company (optional)</label><input id="ip-comp" class="input" placeholder="e.g. Razorpay, Infosys" /></div>
+            <div><label class="field-label" for="ip-jd">Key JD Skills / Notes (optional)</label><input id="ip-jd" class="input" placeholder="Python, FastAPI, SQL, Docker..." /></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" id="ip-gen-btn" class="btn btn-primary">Generate Questions</button>
+          </div>
+        </form>
+        <div id="ip-questions"></div>
+      </div>
+    `;
+
+    const loadQuestions = async () => {
+      const btn = $("#ip-gen-btn");
+      btn.disabled = true;
+      btn.textContent = "Generating...";
+      try {
+        const res = await api("/insights/interview-prep", {
+          method: "POST",
+          body: JSON.stringify({
+            job_title: $("#ip-title").value.trim(),
+            company: $("#ip-comp").value.trim(),
+            job_description: $("#ip-jd").value.trim(),
+          }),
+        });
+        const allQs = [
+          ...(res.technical_questions || []),
+          ...(res.resume_questions || []),
+          ...(res.hr_questions || []),
+        ];
+        $("#ip-questions").innerHTML = `
+          <div class="stack">
+            <small style="color:#64748b;">${esc(res.note)}</small>
+            ${allQs.map((q, i) => `
+              <div class="card stack" style="gap:8px;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <span class="badge ${q.category === "Technical" ? "badge-connected" : q.category === "Resume" ? "badge-approved" : "badge-interview_invitation"}">${esc(q.category)}</span>
+                  <strong style="font-size:14px;">${esc(q.question)}</strong>
+                </div>
+                <p style="font-size:12px;color:#475569;"><strong>Tip:</strong> ${esc(q.tip)}</p>
+                <textarea id="ip-ans-${i}" rows="2" class="input" placeholder="Write your practice answer using only real experiences..."></textarea>
+                <div style="display:flex;justify-content:flex-end;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-fb-idx="${i}" data-fb-q="${esc(q.question)}">Get Answer Feedback</button>
+                </div>
+                <div id="ip-fb-${i}"></div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+        $("#ip-questions").querySelectorAll("[data-fb-idx]").forEach((fbBtn) => {
+          fbBtn.onclick = async () => {
+            const idx = fbBtn.dataset.fbIdx;
+            const ans = $(`#ip-ans-${idx}`).value.trim();
+            if (!ans) {
+              $(`#ip-fb-${idx}`).innerHTML = alertHtml("error", "Write your answer first before requesting feedback.");
+              return;
+            }
+            fbBtn.disabled = true;
+            try {
+              const fb = await api("/insights/interview-feedback", {
+                method: "POST",
+                body: JSON.stringify({
+                  question: fbBtn.dataset.fbQ,
+                  answer: ans,
+                  target_skills: $("#ip-jd").value.split(",").map((s) => s.trim()).filter(Boolean),
+                }),
+              });
+              $(`#ip-fb-${idx}`).innerHTML = `
+                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:12px;">
+                  <strong>Structure Score: ${fb.score}/100</strong> (${fb.word_count} words)
+                  ${(fb.strengths || []).length ? `<div style="color:#047857;margin-top:4px;"><strong>Strengths:</strong> ${esc(fb.strengths.join(" "))}</div>` : ""}
+                  ${(fb.improvements || []).length ? `<div style="color:#b45309;margin-top:4px;"><strong>Improve:</strong> ${esc(fb.improvements.join(" "))}</div>` : ""}
+                </div>
+              `;
+            } catch (err) {
+              $(`#ip-fb-${idx}`).innerHTML = alertHtml("error", err.message);
+            } finally {
+              fbBtn.disabled = false;
+            }
+          };
+        });
+      } catch (err) {
+        $("#ip-questions").innerHTML = alertHtml("error", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate Questions";
+      }
+    };
+    $("#ip-form").onsubmit = (e) => { e.preventDefault(); loadQuestions(); };
+    loadQuestions();
+  }
+
   /* ---------------- Page 4: Approval Queue ---------------- */
   async function renderApprovals(root, flash = "") {
     const [items, origProfile] = await Promise.all([
@@ -2824,6 +2866,8 @@
                             <option value="professional">Professional Tone</option>
                             <option value="concise">Concise Tone</option>
                             <option value="enthusiastic">Enthusiastic Tone</option>
+                            <option value="entry_level">Entry-Level Tone</option>
+                            <option value="experienced">Experienced Tone</option>
                           </select>
                           <button type="button" id="cl-regen-btn" class="btn btn-secondary btn-sm">↻ Regenerate</button>
                         </div>
@@ -3274,20 +3318,19 @@
         }
 
         <div class="card stack">
-          <h3>Account Security, Privacy &amp; Data Export</h3>
-          <p style="font-size:12px;color:#64748b;">Export your own account data (excluding secrets &amp; API keys), revoke active sessions on other devices, or review our policies.</p>
+          <h3>Anonymous Session, Privacy &amp; Data Export</h3>
+          <p style="font-size:12px;color:#64748b;">${esc(state.user?.retention_notice || "No sign-up required. Your data stays isolated in this anonymous session. Download or clear everything anytime.")}</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" id="export-data-btn" class="btn btn-secondary btn-sm">⬇ Export My Data (JSON)</button>
-            <button type="button" id="logout-all-btn" class="btn btn-secondary btn-sm">🔒 Log Out All Devices</button>
+            <button type="button" id="export-data-btn" class="btn btn-secondary btn-sm">⬇ Download My Data (JSON)</button>
             <button type="button" class="btn btn-secondary btn-sm" data-legal="privacy">Privacy Policy</button>
             <button type="button" class="btn btn-secondary btn-sm" data-legal="terms">Terms of Service</button>
           </div>
         </div>
 
         <div class="card" style="border-color:#fecaca;">
-          <h3 style="color:#dc2626;">Danger Zone</h3>
-          <p style="font-size:12px;color:#64748b;margin:4px 0 12px;">Permanently delete your account and all associated records.</p>
-          <button id="del-acct-btn" class="btn btn-danger">🗑 Delete My Account</button>
+          <h3 style="color:#dc2626;">Clear All My Data</h3>
+          <p style="font-size:12px;color:#64748b;margin:4px 0 12px;">Permanently delete your uploaded resumes, matches, prepared applications, and anonymous session.</p>
+          <button id="del-acct-btn" class="btn btn-danger">🗑 Clear All My Data</button>
         </div>
       </div>
     `;
@@ -3421,15 +3464,7 @@
     });
 
     $("#del-acct-btn").onclick = async () => {
-      if (!confirm("Permanently delete your account and ALL data?")) return;
-      try {
-        await api("/settings/account", { method: "DELETE" });
-        setToken(null);
-        state.user = null;
-        showView("landing");
-      } catch (err) {
-        $("#set-msg").innerHTML = alertHtml("error", err.message);
-      }
+      await clearAllMyData();
     };
   }
 
@@ -3491,13 +3526,20 @@
     document.querySelectorAll("[data-backend-path]").forEach((link) => {
       link.setAttribute("href", `${API_HOST}${link.dataset.backendPath}`);
     });
-    document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
-      btn.onclick = () => openAuth(btn.dataset.authMode);
+    document.querySelectorAll("[data-start-app]").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await enterApp(btn.dataset.startApp || "overview");
+        } finally {
+          btn.disabled = false;
+        }
+      };
     });
-    $("#auth-brand-home")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      showView("landing");
+    $("#sidebar-export-btn")?.addEventListener("click", async () => {
+      try { await exportMyData(); } catch (err) { alert(err.message); }
     });
+    $("#sidebar-clear-btn")?.addEventListener("click", () => clearAllMyData());
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.onclick = () => navigate(btn.dataset.route);
     });
@@ -3523,30 +3565,18 @@
       await api("/notifications/read-all", { method: "PUT" });
       loadNotifications();
     };
-    $("#logout-btn").onclick = async () => {
-      try { await api("/auth/logout", { method: "POST" }); } catch (_) {}
-      setToken(null);
-      state.user = null;
-      showView("landing");
-    };
   }
 
   async function init() {
     bindShellEvents();
-    if (state.token === "preview-token") {
-      setToken(null);
-    }
-    if (!state.token) {
-      showView("landing");
+    if (state.token === "preview-token") setToken(null);
+    // Keep existing anonymous workspace active on refresh, otherwise show landing page with 1-click Start
+    if (state.token) {
+      await ensureAnonymousSession();
+      enterApp("overview");
       return;
     }
-    try {
-      state.user = await api("/auth/me");
-      enterApp("overview");
-    } catch (_) {
-      setToken(null);
-      showView("landing");
-    }
+    showView("landing");
   }
 
   init();

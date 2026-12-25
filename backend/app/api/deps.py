@@ -1,11 +1,11 @@
-"""FastAPI dependencies for authentication and authorization."""
+"""FastAPI dependencies for anonymous session isolation and token validation."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -15,41 +15,59 @@ from app.models.activity import ActivityLog
 from app.models.user import RevokedToken, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
+SESSION_COOKIE_NAME = "applypilot_session"
+
+
+def _extract_token(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = None,
+) -> str | None:
+    if credentials is not None and credentials.scheme.lower() == "bearer" and credentials.credentials:
+        return credentials.credentials
+    auth_hdr = request.headers.get("authorization") or ""
+    if auth_hdr.lower().startswith("bearer "):
+        tok = auth_hdr[7:].strip()
+        if tok:
+            return tok
+    session_hdr = (request.headers.get("x-session-token") or "").strip()
+    if session_hdr:
+        return session_hdr
+    cookie_tok = (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
+    if cookie_tok:
+        return cookie_tok
+    return None
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    token = _extract_token(request, credentials)
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-            headers={"WWW-Authenticate": "Bearer"},
+            detail="Anonymous session missing. Call POST /api/v1/session/init to start a workspace.",
         )
 
-    token = credentials.credentials
     try:
         payload = decode_access_token(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired. Please log in again.",
-            headers={"WWW-Authenticate": "Bearer"},
+            detail="Session expired. Starting a fresh workspace will resolve this.",
         )
     except jwt.PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token.",
-            headers={"WWW-Authenticate": "Bearer"},
+            detail="Invalid session token.",
         )
 
     jti = payload.get("jti")
     if jti and db.query(RevokedToken).filter(RevokedToken.jti == jti).first() is not None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked. Please log in again.",
-            headers={"WWW-Authenticate": "Bearer"},
+            detail="Session has been cleared or revoked.",
         )
 
     user_id = payload.get("sub")
@@ -57,10 +75,9 @@ def get_current_user(
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account not found or inactive.",
+            detail="Session workspace not found.",
         )
 
-    # Check if user triggered "logout from all devices" after this token was issued
     logout_all = (
         db.query(ActivityLog)
         .filter(ActivityLog.user_id == user.id, ActivityLog.action == "logout_all")
@@ -77,18 +94,19 @@ def get_current_user(
             if issued_dt < cutoff_dt:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Session revoked by logout from all devices. Please sign in again.",
-                    headers={"WWW-Authenticate": "Bearer"},
+                    detail="Session revoked. Please start a fresh workspace.",
                 )
     return user
 
 
 def get_current_token_payload(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict:
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
+    token = _extract_token(request, credentials)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session token required.")
     try:
-        return decode_access_token(credentials.credentials)
+        return decode_access_token(token)
     except jwt.PyJWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token.")

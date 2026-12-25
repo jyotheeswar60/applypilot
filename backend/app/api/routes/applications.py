@@ -887,7 +887,7 @@ def update_application_content(
 
 
 class CoverLetterRegenerateRequest(BaseModel):
-    tone: str = Field(default="professional", pattern="^(professional|concise|enthusiastic)$")
+    tone: str = Field(default="professional", pattern="^(professional|concise|enthusiastic|entry_level|experienced)$")
 
 
 @router.post("/{application_id}/cover-letter/regenerate", response_model=ApplicationOut)

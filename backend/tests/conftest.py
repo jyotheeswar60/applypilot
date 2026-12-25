@@ -59,11 +59,39 @@ def client() -> TestClient:
 
 
 def register_and_auth(client: TestClient, *, name: str = "Aarav Sharma", email: str = "aarav@example.com", password: str = "StrongPass123!") -> tuple[dict, str]:
-    resp = client.post(
-        "/api/v1/auth/register",
-        json={"name": name, "email": email, "password": password, "phone": "+91 9876543210"},
-    )
-    assert resp.status_code == 201, resp.text
-    data = resp.json()
-    headers = {"Authorization": f"Bearer {data['access_token']}"}
-    return data, headers["Authorization"]
+    """Create an isolated anonymous session (or test user row with custom email) and return token headers."""
+    from datetime import timedelta
+    from app.agents.candidate_profile import CandidateProfileAgent
+    from app.core.security import create_access_token, hash_password
+    from app.models.user import User, UserSettings
+
+    db = TestSessionLocal()
+    try:
+        user = db.query(User).filter(User.email == email.lower().strip()).first()
+        if user is None:
+            user = User(
+                name=name,
+                email=email.lower().strip(),
+                password_hash=hash_password(password),
+                is_active=True,
+            )
+            db.add(user)
+            db.flush()
+            db.add(UserSettings(user_id=user.id))
+            db.commit()
+            db.refresh(user)
+            pa = CandidateProfileAgent()
+            pa.get_or_create_profile(db, user)
+            pa.get_or_create_preferences(db, user.id)
+        token, _jti, _exp = create_access_token(
+            subject=user.id,
+            expires_delta=timedelta(days=1),
+            extra_claims={"anon": True},
+        )
+        data = {
+            "access_token": token,
+            "user": {"id": user.id, "name": user.name, "email": user.email},
+        }
+        return data, f"Bearer {token}"
+    finally:
+        db.close()

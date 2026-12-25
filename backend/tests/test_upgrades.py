@@ -22,24 +22,11 @@ def test_security_headers_and_no_localhost_docs_links(client: TestClient) -> Non
     assert 'data-legal="terms"' in html
 
 
-def test_logout_all_devices_revokes_existing_sessions(client: TestClient) -> None:
-    _user, auth_token = register_and_auth(client, name="Session User", email="sess@example.com")
-    assert client.get("/api/v1/auth/me", headers={"Authorization": auth_token}).status_code == 200
-
-    # Simulate a second login token
-    login_resp = client.post(
-        "/api/v1/auth/login",
-        json={"email": "sess@example.com", "password": "StrongPass123!"},
-    )
-    assert login_resp.status_code == 200
-    second_auth = f"Bearer {login_resp.json()['access_token']}"
-
-    out = client.post("/api/v1/auth/logout-all", headers={"Authorization": auth_token})
-    assert out.status_code == 200
-
-    # Both tokens must now be rejected
-    assert client.get("/api/v1/auth/me", headers={"Authorization": auth_token}).status_code == 401
-    assert client.get("/api/v1/auth/me", headers={"Authorization": second_auth}).status_code == 401
+def test_logout_all_devices_replaced_by_session_clear(client: TestClient) -> None:
+    tok = client.post("/api/v1/session/init").json()["session_token"]
+    assert client.get("/api/v1/session/me", headers={"X-Session-Token": tok}).status_code == 200
+    assert client.delete("/api/v1/session/clear", headers={"X-Session-Token": tok}).status_code == 200
+    assert client.get("/api/v1/session/me", headers={"X-Session-Token": tok}).status_code == 401
 
 
 def test_data_export_excludes_secrets_and_is_user_scoped(client: TestClient) -> None:

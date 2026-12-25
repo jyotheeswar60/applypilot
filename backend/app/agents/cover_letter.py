@@ -30,7 +30,7 @@ class CoverLetterAgent:
     ) -> tuple[str, str]:
         """Return (cover_letter_text, ai_mode). Supports tones: professional, concise, enthusiastic."""
         norm_tone = tone.lower().strip() if tone else "professional"
-        if norm_tone not in {"professional", "concise", "enthusiastic"}:
+        if norm_tone not in {"professional", "concise", "enthusiastic", "entry_level", "experienced"}:
             norm_tone = "professional"
         candidate_name = profile.get("full_name") or "Candidate"
         if self.ai_client.is_available:
@@ -84,6 +84,10 @@ class CoverLetterAgent:
         opener = (
             f"I am genuinely excited to apply for the {job.title} role at {job.company}"
             if norm_tone == "enthusiastic"
+            else f"As an aspiring professional eager to contribute from day one, I am applying for the {job.title} role at {job.company}"
+            if norm_tone == "entry_level"
+            else f"With hands-on experience delivering reliable outcomes, I am writing to apply for the {job.title} role at {job.company}"
+            if norm_tone == "experienced"
             else f"I am writing to express my interest in the {job.title} position at {job.company}"
         )
         lines = [

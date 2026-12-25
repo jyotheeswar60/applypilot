@@ -10,7 +10,7 @@
     />
     <!-- Production backend URL used automatically on applypilot.online / github.io (localhost still uses :8000) -->
     <meta name="applypilot-api-url" content="https://api.applypilot.online" />
-    <link rel="stylesheet" href="./styles.css?v=14" />
+    <link rel="stylesheet" href="./styles.css?v=15" />
   </head>
   <body>
     <!-- ==================== OFFICIAL COMPANY LANDING SITE ==================== -->
@@ -35,8 +35,8 @@
           </nav>
 
           <div class="site-cta">
-            <button class="btn btn-ghost" data-auth-mode="login">Sign in</button>
-            <button class="btn btn-primary" data-auth-mode="register">Get Started Free</button>
+            <a href="#features" class="btn btn-ghost">Explore Features</a>
+            <button class="btn btn-primary" data-start-app="overview">Start Finding Jobs</button>
           </div>
         </div>
       </header>
@@ -50,26 +50,24 @@
               Built for India&apos;s Engineering &amp; Product Hiring Market
             </div>
             <h1 class="hero-title">
-              Apply to better roles faster, with <span>full human control.</span>
+              Your next job starts with a <span>smarter application.</span>
             </h1>
             <p class="hero-lead">
-              ApplyPilot brings resume intelligence, multi-platform job discovery, explainable
-              0–100% compatibility scoring, and ATS-friendly document tailoring into one
-              compliant workspace — never submitting a single application without your approval.
+              Find relevant jobs, improve your resume and prepare personalized applications with AI. Stay in control at every step.
             </p>
             <div class="hero-buttons">
-              <button class="btn btn-primary btn-lg" data-auth-mode="register">
-                Create Free Account
+              <button class="btn btn-primary btn-lg" data-start-app="jobs">
+                Start for Free – No Sign-up Required
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
               </button>
-              <button class="btn btn-secondary btn-lg" data-auth-mode="login">
-                Open Dashboard
-              </button>
+              <a href="#features" class="btn btn-secondary btn-lg">
+                Explore Features
+              </a>
             </div>
             <div class="hero-trust">
+              <span><b class="check-dot">✓</b> No sign-up required</span>
               <span><b class="check-dot">✓</b> Zero fabricated skills</span>
               <span><b class="check-dot">✓</b> SHA-256 approval lock</span>
-              <span><b class="check-dot">✓</b> No credit card required</span>
             </div>
           </div>
 
@@ -78,7 +76,7 @@
             <div class="mockup-chrome">
               <div class="dots"><i></i><i></i><i></i></div>
               <div class="mockup-url">applypilot.online/dashboard</div>
-              <span class="badge badge-submitted">Live</span>
+              <span class="badge badge-prepared">Example Preview</span>
             </div>
             <div class="mockup-body">
               <div class="mock-kpis">
@@ -338,10 +336,10 @@
         <div class="container">
           <div class="cta-box">
             <h2>Take control of your job search today</h2>
-            <p>Create your free ApplyPilot workspace in under a minute — upload your resume and start discovering matched roles across India.</p>
+            <p>Open ApplyPilot immediately with no registration or password — upload your resume, discover jobs across India, and stay in control of every application.</p>
             <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
-              <button class="btn btn-white btn-lg" data-auth-mode="register">Create Free Account</button>
-              <button class="btn btn-ghost-dark btn-lg" data-auth-mode="login">Sign in</button>
+              <button class="btn btn-white btn-lg" data-start-app="overview">Start for Free – No Sign-up Required</button>
+              <a href="#features" class="btn btn-ghost-dark btn-lg">Explore Features</a>
             </div>
           </div>
         </div>
@@ -405,45 +403,7 @@
       </footer>
     </div>
 
-    <!-- ==================== SPLIT CORPORATE AUTH VIEW ==================== -->
-    <div id="view-auth" class="auth-screen hidden">
-      <div class="auth-brand-panel">
-        <a href="#top" class="brand brand-light" id="auth-brand-home" style="text-decoration:none;">
-          <span class="brand-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3l8 18-8-4-8 4 8-18z"></path>
-            </svg>
-          </span>
-          <span>ApplyPilot</span>
-        </a>
-
-        <div class="auth-brand-copy">
-          <h2>Your career search, organized and under your control.</h2>
-          <p>Sign in to review matched opportunities, customize ATS-ready documents, and approve applications with full transparency.</p>
-          <ul class="auth-bullets">
-            <li>Zero fabricated qualifications or unverified claims</li>
-            <li>SHA-256 content lock on every approved application</li>
-            <li>Encrypted API keys &amp; full account deletion anytime</li>
-          </ul>
-        </div>
-
-        <div style="font-size:12px;color:#94a3b8;">© 2026 ApplyPilot Technologies</div>
-      </div>
-
-      <div class="auth-form-panel">
-        <div class="auth-box">
-          <div class="auth-header">
-            <h1 id="auth-title">Welcome back</h1>
-            <p id="auth-subtitle">Sign in to ApplyPilot</p>
-          </div>
-          <div id="auth-feedback"></div>
-          <form id="auth-form" class="stack"></form>
-          <div id="auth-switch" style="margin-top:18px;text-align:center;font-size:13px;color:#64748b;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== AUTHENTICATED APP WORKSPACE ==================== -->
+    <!-- ==================== ANONYMOUS APP WORKSPACE (NO LOGIN REQUIRED) ==================== -->
     <div id="view-app" class="app-shell hidden">
       <aside id="sidebar" class="sidebar">
         <div class="sidebar-head">
@@ -483,6 +443,14 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/><path d="M9 10h.01M15 10h.01M9 14h.01M15 14h.01"/></svg>
             Company Platforms
           </button>
+          <button class="nav-item" data-route="skillgaps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 5-6"/></svg>
+            Skill Gap Roadmap
+          </button>
+          <button class="nav-item" data-route="interview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Interview Prep
+          </button>
           <button class="nav-item" data-route="approvals">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Approval Queue
@@ -498,12 +466,16 @@
         </nav>
 
         <div class="sidebar-foot">
-          <strong id="sidebar-user-name">User</strong>
-          <div id="sidebar-user-email" style="margin-bottom:10px;overflow:hidden;text-overflow:ellipsis;"></div>
-          <button id="logout-btn" class="btn btn-ghost-dark btn-sm" style="width:100%;justify-content:flex-start;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
-            Sign out
-          </button>
+          <strong id="sidebar-user-name">Anonymous Session</strong>
+          <div id="sidebar-user-email" style="margin-bottom:10px;font-size:11px;color:#94a3b8;">Private · No sign-up required</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button id="sidebar-export-btn" class="btn btn-ghost-dark btn-sm" style="width:100%;justify-content:flex-start;">
+              ⬇ Download My Data
+            </button>
+            <button id="sidebar-clear-btn" class="btn btn-ghost-dark btn-sm" style="width:100%;justify-content:flex-start;color:#fca5a5;">
+              🗑 Clear All My Data
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -537,6 +509,6 @@
       </div>
     </div>
 
-    <script src="./app.js?v=15"></script>
+    <script src="./app.js?v=16"></script>
   </body>
 </html>

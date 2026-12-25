@@ -12,12 +12,13 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import (
     applications,
-    auth,
     health,
+    insights,
     jobs,
     notifications,
     preferences,
     resume,
+    session,
     settings as settings_route,
 )
 from app.core.config import get_settings
@@ -60,7 +61,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Session-Token", "X-Cron-Secret"],
 )
 app.add_middleware(RateLimitMiddleware)
 
@@ -87,15 +88,16 @@ async def global_exception_handler(_request: Request, exc: Exception) -> JSONRes
     )
 
 
-# Register versioned REST API routers
+# Register versioned REST API routers (no mandatory authentication; isolated anonymous sessions)
 prefix = settings.api_v1_prefix
 app.include_router(health.router)
 app.include_router(health.router, prefix=prefix)
-app.include_router(auth.router, prefix=prefix)
+app.include_router(session.router, prefix=prefix)
 app.include_router(resume.router, prefix=prefix)
 app.include_router(preferences.router, prefix=prefix)
 app.include_router(jobs.router, prefix=prefix)
 app.include_router(applications.router, prefix=prefix)
+app.include_router(insights.router, prefix=prefix)
 app.include_router(notifications.router, prefix=prefix)
 app.include_router(settings_route.router, prefix=prefix)
 
