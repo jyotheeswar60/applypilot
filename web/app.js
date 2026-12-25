@@ -730,6 +730,7 @@
       else if (route === "resumemaker") await renderResumeMaker(root);
       else if (route === "jobs") await renderJobs(root);
       else if (route === "walkins") await renderWalkIns(root);
+      else if (route === "companies") await renderCompanyPlatforms(root);
       else if (route === "approvals") await renderApprovals(root);
       else if (route === "tracker") await renderTracker(root);
       else if (route === "settings") await renderSettings(root);
@@ -2405,6 +2406,258 @@
         }
       };
     });
+  }
+
+  /* ---------------- Page 3c: Company Platforms Directory ---------------- */
+  const COMPANY_DIRECTORY = [
+    // IT Services & Consulting
+    { name: "TCS", category: "IT Services", locations: "Bengaluru, Hyderabad, Chennai, Pune, Mumbai", url: "https://www.tcs.com/careers", type: "Direct Portal" },
+    { name: "Infosys", category: "IT Services", locations: "Bengaluru, Hyderabad, Pune, Mysuru, Chennai", url: "https://www.infosys.com/careers/", type: "Direct Portal" },
+    { name: "Wipro", category: "IT Services", locations: "Bengaluru, Hyderabad, Pune, Chennai, Noida", url: "https://careers.wipro.com/", type: "Direct Portal" },
+    { name: "HCLTech", category: "IT Services", locations: "Noida, Bengaluru, Chennai, Hyderabad, Pune", url: "https://www.hcltech.com/careers", type: "Direct Portal" },
+    { name: "Tech Mahindra", category: "IT Services", locations: "Pune, Hyderabad, Bengaluru, Noida, Chennai", url: "https://careers.techmahindra.com/", type: "Direct Portal" },
+    { name: "Cognizant", category: "IT Services", locations: "Chennai, Bengaluru, Hyderabad, Pune, Kolkata", url: "https://careers.cognizant.com/", type: "Direct Portal" },
+    { name: "Accenture", category: "IT Services", locations: "Bengaluru, Hyderabad, Mumbai, Pune, Gurugram", url: "https://www.accenture.com/in-en/careers", type: "Direct Portal" },
+    { name: "Capgemini", category: "IT Services", locations: "Mumbai, Bengaluru, Pune, Hyderabad, Noida", url: "https://www.capgemini.com/in-en/careers/", type: "Direct Portal" },
+    { name: "LTIMindtree", category: "IT Services", locations: "Bengaluru, Mumbai, Pune, Hyderabad, Chennai", url: "https://www.ltimindtree.com/careers/", type: "Direct Portal" },
+    { name: "Mphasis", category: "IT Services", locations: "Bengaluru, Pune, Chennai, Hyderabad", url: "https://careers.mphasis.com/", type: "Direct Portal" },
+    { name: "Persistent Systems", category: "IT Services", locations: "Pune, Bengaluru, Hyderabad, Nagpur", url: "https://careers.persistent.com/", type: "Direct Portal" },
+    { name: "Deloitte India", category: "IT Services", locations: "Hyderabad, Bengaluru, Mumbai, Gurugram, Pune", url: "https://www2.deloitte.com/in/en/careers.html", type: "Direct Portal" },
+    { name: "EY India", category: "IT Services", locations: "Bengaluru, Gurugram, Mumbai, Hyderabad, Kochi", url: "https://www.ey.com/en_in/careers", type: "Direct Portal" },
+    { name: "PwC India", category: "IT Services", locations: "Bengaluru, Hyderabad, Kolkata, Mumbai, Gurugram", url: "https://www.pwc.in/careers.html", type: "Direct Portal" },
+    { name: "KPMG India", category: "IT Services", locations: "Bengaluru, Gurugram, Mumbai, Pune, Hyderabad", url: "https://kpmg.com/in/en/home/careers.html", type: "Direct Portal" },
+
+    // Big Tech & Global Product
+    { name: "Google", category: "Big Tech", locations: "Bengaluru, Hyderabad, Pune, Gurugram", url: "https://www.google.com/about/careers/applications/", type: "Direct Portal" },
+    { name: "Microsoft", category: "Big Tech", locations: "Hyderabad, Bengaluru, Noida", url: "https://careers.microsoft.com/", type: "Direct Portal" },
+    { name: "Amazon", category: "Big Tech", locations: "Bengaluru, Hyderabad, Chennai, Pune, Gurugram", url: "https://www.amazon.jobs/", type: "Direct Portal" },
+    { name: "Meta", category: "Big Tech", locations: "Bengaluru, Gurugram, Mumbai", url: "https://www.metacareers.com/", type: "Direct Portal" },
+    { name: "Apple", category: "Big Tech", locations: "Hyderabad, Bengaluru, Mumbai", url: "https://jobs.apple.com/en-in/search", type: "Direct Portal" },
+    { name: "Adobe", category: "Big Tech", locations: "Noida, Bengaluru", url: "https://careers.adobe.com/", type: "Direct Portal" },
+    { name: "Oracle", category: "Big Tech", locations: "Bengaluru, Hyderabad, Mumbai, Noida, Pune", url: "https://www.oracle.com/in/careers/", type: "Direct Portal" },
+    { name: "IBM", category: "Big Tech", locations: "Bengaluru, Hyderabad, Pune, Kochi, Gurugram", url: "https://www.ibm.com/in-en/careers", type: "Direct Portal" },
+    { name: "Cisco", category: "Big Tech", locations: "Bengaluru, Pune, Hyderabad, Chennai", url: "https://jobs.cisco.com/", type: "Direct Portal" },
+    { name: "SAP", category: "Big Tech", locations: "Bengaluru, Gurugram, Pune, Mumbai", url: "https://jobs.sap.com/", type: "Direct Portal" },
+    { name: "Salesforce", category: "Big Tech", locations: "Hyderabad, Bengaluru, Mumbai, Gurugram", url: "https://careers.salesforce.com/", type: "Direct Portal" },
+    { name: "Intel", category: "Big Tech", locations: "Bengaluru, Hyderabad", url: "https://jobs.intel.com/", type: "Direct Portal" },
+    { name: "NVIDIA", category: "Big Tech", locations: "Bengaluru, Pune, Hyderabad", url: "https://www.nvidia.com/en-in/about-nvidia/careers/", type: "Direct Portal" },
+    { name: "Qualcomm", category: "Big Tech", locations: "Hyderabad, Bengaluru, Chennai, Noida", url: "https://careers.qualcomm.com/", type: "Direct Portal" },
+    { name: "ServiceNow", category: "Big Tech", locations: "Hyderabad, Bengaluru", url: "https://careers.servicenow.com/", type: "Direct Portal" },
+    { name: "Atlassian", category: "Big Tech", locations: "Bengaluru, Remote (India)", url: "https://www.atlassian.com/company/careers", type: "Direct Portal" },
+    { name: "Uber", category: "Big Tech", locations: "Bengaluru, Hyderabad, Gurugram", url: "https://www.uber.com/in/en/careers/", type: "Direct Portal" },
+    { name: "Stripe", category: "Big Tech", locations: "Bengaluru", url: "https://stripe.com/jobs", type: "ATS Supported", ats: "Greenhouse" },
+    { name: "PayPal", category: "Big Tech", locations: "Chennai, Bengaluru, Hyderabad", url: "https://careers.pypl.com/", type: "Direct Portal" },
+
+    // Indian Product, Fintech & Startups
+    { name: "Flipkart", category: "Indian Startups & Product", locations: "Bengaluru, Hyderabad, Gurugram", url: "https://www.flipkartcareers.com/", type: "Direct Portal" },
+    { name: "Razorpay", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://razorpay.com/jobs/", type: "ATS Supported", ats: "Greenhouse" },
+    { name: "Postman", category: "Indian Startups & Product", locations: "Bengaluru, Remote", url: "https://www.postman.com/company/careers/", type: "ATS Supported", ats: "Greenhouse" },
+    { name: "Zoho", category: "Indian Startups & Product", locations: "Chennai, Tenkasi, Coimbatore, Madurai", url: "https://www.zoho.com/careers/", type: "Direct Portal" },
+    { name: "Freshworks", category: "Indian Startups & Product", locations: "Chennai, Bengaluru, Hyderabad", url: "https://www.freshworks.com/company/careers/", type: "Direct Portal" },
+    { name: "Swiggy", category: "Indian Startups & Product", locations: "Bengaluru, Hyderabad, Gurugram", url: "https://careers.swiggy.com/", type: "Direct Portal" },
+    { name: "Zomato", category: "Indian Startups & Product", locations: "Gurugram, Bengaluru, Mumbai", url: "https://www.zomato.com/careers", type: "Direct Portal" },
+    { name: "PhonePe", category: "Indian Startups & Product", locations: "Bengaluru, Pune", url: "https://www.phonepe.com/careers/", type: "Direct Portal" },
+    { name: "Paytm", category: "Indian Startups & Product", locations: "Noida, Bengaluru, Mumbai", url: "https://jobs.lever.co/paytm", type: "ATS Supported", ats: "Lever" },
+    { name: "CRED", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://careers.cred.club/", type: "ATS Supported", ats: "Lever" },
+    { name: "Meesho", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://www.meesho.io/jobs", type: "ATS Supported", ats: "Lever" },
+    { name: "BrowserStack", category: "Indian Startups & Product", locations: "Mumbai, Remote", url: "https://www.browserstack.com/careers", type: "Direct Portal" },
+    { name: "Chargebee", category: "Indian Startups & Product", locations: "Chennai, Remote", url: "https://www.chargebee.com/careers/", type: "Direct Portal" },
+    { name: "Zerodha", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://careers.zerodha.com/", type: "Direct Portal" },
+    { name: "Groww", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://groww.in/careers", type: "Direct Portal" },
+    { name: "Delhivery", category: "Indian Startups & Product", locations: "Gurugram, Bengaluru, Hyderabad", url: "https://www.delhivery.com/careers/", type: "Direct Portal" },
+    { name: "Nykaa", category: "Indian Startups & Product", locations: "Mumbai, Gurugram, Bengaluru", url: "https://www.nykaa.com/careers", type: "Direct Portal" },
+    { name: "MakeMyTrip", category: "Indian Startups & Product", locations: "Gurugram, Bengaluru", url: "https://careers.makemytrip.com/", type: "Direct Portal" },
+    { name: "InMobi", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://www.inmobi.com/company/careers/", type: "Direct Portal" },
+    { name: "Ola", category: "Indian Startups & Product", locations: "Bengaluru", url: "https://www.olacabs.com/careers", type: "Direct Portal" },
+
+    // Banking, Global Tech & Engineering
+    { name: "Walmart Global Tech", category: "Banking & Global", locations: "Bengaluru, Chennai", url: "https://careers.walmart.com/", type: "Direct Portal" },
+    { name: "JPMorgan Chase", category: "Banking & Global", locations: "Bengaluru, Mumbai, Hyderabad", url: "https://careers.jpmorgan.com/", type: "Direct Portal" },
+    { name: "Goldman Sachs", category: "Banking & Global", locations: "Bengaluru, Hyderabad", url: "https://www.goldmansachs.com/careers/", type: "Direct Portal" },
+    { name: "Morgan Stanley", category: "Banking & Global", locations: "Mumbai, Bengaluru", url: "https://www.morganstanley.com/people-opportunities", type: "Direct Portal" },
+    { name: "Barclays", category: "Banking & Global", locations: "Pune, Noida, Chennai, Mumbai", url: "https://search.jobs.barclays/", type: "Direct Portal" },
+    { name: "Citi", category: "Banking & Global", locations: "Pune, Chennai, Mumbai, Bengaluru", url: "https://jobs.citi.com/", type: "Direct Portal" },
+    { name: "Deutsche Bank", category: "Banking & Global", locations: "Pune, Bengaluru, Mumbai", url: "https://careers.db.com/", type: "Direct Portal" },
+    { name: "American Express", category: "Banking & Global", locations: "Gurugram, Bengaluru, Chennai", url: "https://www.americanexpress.com/en-us/careers/", type: "Direct Portal" },
+    { name: "Texas Instruments", category: "Banking & Global", locations: "Bengaluru", url: "https://careers.ti.com/", type: "Direct Portal" },
+    { name: "Samsung R&D", category: "Banking & Global", locations: "Bengaluru, Noida, Delhi", url: "https://www.samsung.com/in/about-us/careers/", type: "Direct Portal" },
+    { name: "Bosch India", category: "Banking & Global", locations: "Bengaluru, Coimbatore, Hyderabad, Pune", url: "https://www.bosch.in/careers/", type: "Direct Portal" },
+    { name: "Honeywell", category: "Banking & Global", locations: "Bengaluru, Hyderabad, Madurai, Pune", url: "https://careers.honeywell.com/", type: "Direct Portal" },
+
+    // Major Job Boards (India)
+    { name: "LinkedIn Jobs", category: "Job Boards", locations: "All India & Remote", url: "https://www.linkedin.com/jobs/", type: "Job Board" },
+    { name: "Naukri", category: "Job Boards", locations: "All India", url: "https://www.naukri.com/", type: "Job Board" },
+    { name: "Indeed India", category: "Job Boards", locations: "All India & Remote", url: "https://in.indeed.com/", type: "Job Board" },
+    { name: "Wellfound", category: "Job Boards", locations: "Startups & Remote", url: "https://wellfound.com/jobs", type: "Job Board" },
+    { name: "Internshala", category: "Job Boards", locations: "Internships & Freshers (India)", url: "https://internshala.com/jobs/", type: "Job Board" },
+    { name: "Foundit (Monster)", category: "Job Boards", locations: "All India", url: "https://www.foundit.in/", type: "Job Board" },
+    { name: "Glassdoor India", category: "Job Boards", locations: "All India", url: "https://www.glassdoor.co.in/Job/index.htm", type: "Job Board" },
+    { name: "Cutshort", category: "Job Boards", locations: "India Tech & Startups", url: "https://cutshort.io/jobs", type: "Job Board" },
+    { name: "Instahyre", category: "Job Boards", locations: "India Tech & Product", url: "https://www.instahyre.com/search-jobs/", type: "Job Board" },
+    { name: "Hirist", category: "Job Boards", locations: "India IT & Engineering", url: "https://www.hirist.tech/", type: "Job Board" },
+    { name: "Freshersworld", category: "Job Boards", locations: "Freshers & Walk-Ins (India)", url: "https://www.freshersworld.com/", type: "Job Board" },
+    { name: "Apna", category: "Job Boards", locations: "All India", url: "https://apna.co/jobs", type: "Job Board" },
+  ];
+
+  async function renderCompanyPlatforms(root) {
+    const STORAGE_KEY = "applypilot_custom_companies";
+    const loadCustom = () => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    };
+    const saveCustom = (list) => localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+
+    const categories = ["All", "IT Services", "Big Tech", "Indian Startups & Product", "Banking & Global", "Job Boards", "My Saved Sites"];
+    let activeCat = "All";
+    let searchTerm = "";
+
+    const renderGrid = () => {
+      const customList = loadCustom().map((c, idx) => ({ ...c, customIdx: idx, isCustom: true, category: c.category || "My Saved Sites" }));
+      const all = [...customList, ...COMPANY_DIRECTORY];
+      const q = searchTerm.trim().toLowerCase();
+      const filtered = all.filter((c) => {
+        if (activeCat === "My Saved Sites" && !c.isCustom) return false;
+        if (activeCat !== "All" && activeCat !== "My Saved Sites" && c.category !== activeCat) return false;
+        if (q) {
+          const hay = `${c.name} ${c.category} ${c.locations || ""} ${c.url}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const countEl = $("#co-count");
+      if (countEl) countEl.textContent = `${filtered.length} of ${all.length} websites`;
+
+      const gridEl = $("#co-grid");
+      if (!gridEl) return;
+      if (filtered.length === 0) {
+        gridEl.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:#64748b;padding:34px;">No company websites matched your filter. Try clearing the search or click <strong>Add Company Website</strong>.</div>`;
+        return;
+      }
+
+      gridEl.innerHTML = filtered
+        .map((c) => {
+          let host = "";
+          try { host = new URL(c.url).hostname.replace(/^www\./, ""); } catch (_) { host = c.url; }
+          const typeBadge = c.type === "ATS Supported"
+            ? `<span class="badge badge-connected">${esc(c.ats || "ATS")} API</span>`
+            : c.type === "Job Board"
+              ? `<span class="badge badge-waiting_for_approval">Job Board</span>`
+              : c.isCustom
+                ? `<span class="badge badge-interview_invitation">Saved</span>`
+                : `<span class="badge badge-prepared">Official Careers</span>`;
+          return `
+            <div class="card co-card">
+              <div>
+                <div class="co-card-top">
+                  <div style="min-width:0;">
+                    <h3 style="font-size:15px;margin:0;">${esc(c.name)}</h3>
+                    <div class="co-host">${esc(host)}</div>
+                  </div>
+                  ${typeBadge}
+                </div>
+                <div style="font-size:11px;color:#475569;margin-top:8px;">
+                  <strong>Category:</strong> ${esc(c.category)}<br/>
+                  ${c.locations ? `<strong>Locations:</strong> ${esc(c.locations)}` : ""}
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <a href="${esc(c.url)}" target="_blank" rel="noreferrer" class="btn btn-primary btn-sm" style="flex:1;justify-content:center;">Open Careers ↗</a>
+                ${c.type === "ATS Supported" ? `<button type="button" class="btn btn-secondary btn-sm" data-co-settings="1">Connect ATS</button>` : ""}
+                ${c.isCustom ? `<button type="button" class="btn btn-danger btn-sm" data-co-del="${c.customIdx}" title="Remove saved website">✕</button>` : ""}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      gridEl.querySelectorAll("[data-co-settings]").forEach((b) => {
+        b.onclick = () => navigate("settings");
+      });
+      gridEl.querySelectorAll("[data-co-del]").forEach((b) => {
+        b.onclick = () => {
+          const list = loadCustom();
+          list.splice(Number(b.dataset.coDel), 1);
+          saveCustom(list);
+          renderGrid();
+        };
+      });
+    };
+
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Company Platforms &amp; Career Websites</h1>
+          <p>Browse official career portals for ${COMPANY_DIRECTORY.length} top IT services, Big Tech, Indian startups, banking firms, and job boards — all in one place.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="co-goto-settings" class="btn btn-secondary">⚙ Connect Greenhouse / Lever</button>
+          <button type="button" id="co-toggle-add" class="btn btn-primary">＋ Add Company Website</button>
+        </div>
+      </div>
+
+      <div class="section-gap">
+        <form id="co-add-form" class="card stack hidden">
+          <h3>Add a Company Career Website</h3>
+          <div class="grid-3">
+            <div><label class="field-label" for="co-add-name">Company Name *</label><input id="co-add-name" class="input" required placeholder="e.g. Siemens India" /></div>
+            <div><label class="field-label" for="co-add-url">Official Careers URL *</label><input id="co-add-url" type="url" class="input" required placeholder="https://company.com/careers" /></div>
+            <div><label class="field-label" for="co-add-loc">Locations (optional)</label><input id="co-add-loc" class="input" placeholder="Bengaluru, Pune" /></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" id="co-add-cancel" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Company Website</button>
+          </div>
+        </form>
+
+        <div class="card stack" style="gap:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <input id="co-search" class="input" style="flex:1;min-width:240px;" placeholder="Search company name, city (e.g. Hyderabad, Bengaluru), or domain..." />
+            <span id="co-count" style="font-size:12px;font-weight:700;color:#64748b;"></span>
+          </div>
+          <div class="co-pills" id="co-pills">
+            ${categories.map((cat) => `<button type="button" class="co-pill ${cat === activeCat ? "active" : ""}" data-cat="${esc(cat)}">${esc(cat)}</button>`).join("")}
+          </div>
+        </div>
+
+        <div id="co-grid" class="co-grid"></div>
+      </div>
+    `;
+
+    $("#co-goto-settings").onclick = () => navigate("settings");
+    $("#co-toggle-add").onclick = () => $("#co-add-form").classList.toggle("hidden");
+    $("#co-add-cancel").onclick = () => $("#co-add-form").classList.add("hidden");
+    $("#co-search").oninput = (e) => { searchTerm = e.target.value; renderGrid(); };
+
+    root.querySelectorAll("[data-cat]").forEach((btn) => {
+      btn.onclick = () => {
+        activeCat = btn.dataset.cat;
+        root.querySelectorAll("[data-cat]").forEach((b) => b.classList.toggle("active", b.dataset.cat === activeCat));
+        renderGrid();
+      };
+    });
+
+    $("#co-add-form").onsubmit = (e) => {
+      e.preventDefault();
+      const name = $("#co-add-name").value.trim();
+      const url = $("#co-add-url").value.trim();
+      const locations = $("#co-add-loc").value.trim();
+      if (!name || !/^https?:\/\//i.test(url)) return;
+      const list = loadCustom();
+      list.unshift({ name, url, locations, type: "Direct Portal", category: "My Saved Sites" });
+      saveCustom(list);
+      $("#co-add-form").reset();
+      $("#co-add-form").classList.add("hidden");
+      activeCat = "All";
+      root.querySelectorAll("[data-cat]").forEach((b) => b.classList.toggle("active", b.dataset.cat === "All"));
+      renderGrid();
+    };
+
+    renderGrid();
   }
 
   /* ---------------- Page 4: Approval Queue ---------------- */

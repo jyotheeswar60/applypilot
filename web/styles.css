@@ -1926,3 +1926,68 @@ tr:hover td {
 @media (max-width: 780px) {
   .cmp-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Company Platforms Directory ---------- */
+.co-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.co-pill {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #334155;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.co-pill:hover {
+  border-color: #94a3b8;
+}
+.co-pill.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.co-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.co-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px;
+}
+.co-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.co-host {
+  font-size: 11px;
+  color: #64748b;
+  word-break: break-all;
+}
+#view-app[data-theme="dark"] .co-pill {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+#view-app[data-theme="dark"] .co-pill.active {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #fff;
+}
+@media (max-width: 1100px) {
+  .co-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .co-grid { grid-template-columns: 1fr; }
+}
